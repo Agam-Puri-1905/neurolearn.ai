@@ -4,6 +4,7 @@
 # Every function fully implemented. 
 
 import os
+import sys
 import sqlite3
 import json
 import time
@@ -19,8 +20,14 @@ from utils.story_generator import generate_manga_story, generate_manga_images_ba
 
 load_dotenv()
 
+# Log lines contain emoji; on Windows, redirected output defaults to cp1252 and would crash requests.
+for _stream in (sys.stdout, sys.stderr):
+    _stream.reconfigure(encoding="utf-8", errors="replace")
+
 app = Flask(__name__)
-app.secret_key = os.getenv("FLASK_SECRET_KEY", "neurolearn_super_secret_key_123")
+app.secret_key = os.getenv("SECRET_KEY")
+if not app.secret_key:
+    raise RuntimeError("SECRET_KEY is not set. Add it to .env (see .env.example).")
 
 # Session Config
 app.config["SESSION_TYPE"] = "filesystem"
@@ -29,8 +36,7 @@ Session(app)
 
 # Database Setup
 def get_db():
-    db_path = "neurolearn.db"
-    conn = sqlite3.connect(db_path)
+    conn = sqlite3.connect(os.getenv("DATABASE_PATH", "neurolearn.db"))
     conn.row_factory = sqlite3.Row
     return conn
 
@@ -2135,4 +2141,9 @@ def _tick_bot(room_code: str):
 
 
 if __name__ == "__main__":
-    app.run(host="0.0.0.0", port=8000, debug=True)
+    # Debug mode exposes a code-execution console, so it is opt-in and the server is local-only by default.
+    app.run(
+        host=os.getenv("HOST", "127.0.0.1"),
+        port=int(os.getenv("PORT", "8000")),
+        debug=os.getenv("FLASK_DEBUG") == "1",
+    )
