@@ -292,7 +292,7 @@ def test_topics_belong_to_one_student(client, outbox):
 @pytest.mark.parametrize("method, path", [
     ("get", "/dashboard"), ("get", "/chapters"), ("get", "/learn/1"), ("get", "/quiz/1"),
     ("get", "/api/quiz-data/1"), ("get", "/api/game-data/1"), ("post", "/api/submit-quiz"),
-    ("post", "/api/leaderboard"), ("post", "/upload"), ("get", "/students"), ("get", "/parent-form"),
+    ("post", "/api/generate-chapter/1"), ("post", "/upload"), ("get", "/students"), ("get", "/parent-form"),
 ])
 def test_signed_out_visitors_are_turned_away(client, method, path):
     response = getattr(client, method)(path)
@@ -311,14 +311,18 @@ def test_mood_readings_refused_without_camera_permission(client, outbox):
 
 # --- Migrations ---
 
-def test_accounts_migration_rolls_back_and_reapplies(client):
-    from db import migrate, rollback
+def test_every_migration_rolls_back_and_reapplies(client):
+    from db import MIGRATIONS, migrate, rollback
     rollback(0)
-    columns = [row[1] for row in get_db().execute("PRAGMA table_info(users)")]
-    assert "date_of_birth" not in columns
-    assert get_db().execute("SELECT name FROM sqlite_master WHERE name = 'learners'").fetchone() is None
+    db = get_db()
+    assert "date_of_birth" not in [row[1] for row in db.execute("PRAGMA table_info(users)")]
+    assert db.execute("SELECT name FROM sqlite_master WHERE name = 'learners'").fetchone() is None
+    assert "id" in [row[1] for row in db.execute("PRAGMA table_info(chapters)")]  # old lesson table is back
     migrate()
-    assert get_db().execute("PRAGMA user_version").fetchone()[0] == 1
+    db = get_db()
+    assert db.execute("PRAGMA user_version").fetchone()[0] == len(MIGRATIONS)
+    assert [row[1] for row in db.execute("PRAGMA table_info(chapters)")] == ["topic_id", "chapter_id", "data_json"]
+    assert db.execute("SELECT name FROM sqlite_master WHERE name = 'leaderboard'").fetchone() is None
 
 
 # --- Remaining permission paths ---

@@ -62,21 +62,20 @@ def _save_topic_progress():
 processing_status = {"message": "Idle", "progress": 0, "complete": False}
 
 
-def _clear_old_chapters():
-    """Purge all old chapter data."""
+def _chapter_row(db, chapter_id):
+    """The stored lesson for one chapter of the active topic (topics belong to the signed-in learner)."""
     try:
-        db = get_db()
-        
-        # Get count before deleting
-        row = db.execute("SELECT count(*) as cnt FROM chapters").fetchone()
-        cnt = row["cnt"] if row else 0
+        chapter_id = int(chapter_id)
+    except (TypeError, ValueError):
+        return None
+    return db.execute("SELECT data_json FROM chapters WHERE topic_id = ? AND chapter_id = ?",
+                      (session.get("active_topic_id"), chapter_id)).fetchone()
 
-        # Delete all chapter rows
-        db.execute("DELETE FROM chapters")
-        db.commit()
-        print(f"🗑️ [CLEANUP] Cleared {cnt} old chapters from database")
-    except Exception as e:
-        print(f"⚠️ [CLEANUP] Error: {str(e)}")
+
+def _save_chapter(db, chapter_id, chapter):
+    db.execute("INSERT OR REPLACE INTO chapters (topic_id, chapter_id, data_json) VALUES (?, ?, ?)",
+               (session["active_topic_id"], int(chapter_id), json.dumps(chapter)))
+    db.commit()
 
 # --- FAVICON ROUTE (prevents 404 errors) ---
 @app.route('/favicon.ico')
@@ -141,8 +140,6 @@ def continue_topic(topic_id):
     if not topic:
         return jsonify({"error": "Topic not found"}), 404
 
-    # Clear old chapters from the chapters table
-    _clear_old_chapters()
 
     # Restore session state from the saved topic
     syllabus = json.loads(topic["syllabus_json"] or "{}")
@@ -172,8 +169,12 @@ def continue_topic(topic_id):
 def delete_topic(topic_id):
     """Delete a saved topic."""
     db = get_db()
+    db.execute("DELETE FROM chapters WHERE topic_id IN (SELECT id FROM user_topics WHERE id = ? AND learner_id = ?)",
+               (topic_id, session["learner_id"]))
     db.execute("DELETE FROM user_topics WHERE id = ? AND learner_id = ?", (topic_id, session["learner_id"]))
     db.commit()
+    if session.get("active_topic_id") == topic_id:
+        session.pop("active_topic_id", None)
     return jsonify({"status": "deleted"})
 
 # --- MAIN ROUTES ---
@@ -333,8 +334,6 @@ def onboarding():
         session["emotion"] = data.get("emotion", "okay")
         session["preferred_language"] = data.get("preferred_language", "en")
         
-        # Trigger Pipeline Reset — clear stale DB data
-        _clear_old_chapters()
         session["ai_data"] = {"chapters": {}, "syllabus": None}
         session["chapter_progress"] = {}
         session["total_xp"] = 0
@@ -370,8 +369,6 @@ def init_pipeline():
                 "error": "No content detected. Please go back and upload a document."
             }), 400
         
-        # Clear old chapters before generating new syllabus
-        _clear_old_chapters()
         
         # Generate syllabus
         print("DEBUG: Generating syllabus...")
@@ -436,79 +433,6 @@ def init_pipeline():
             "error": str(e)
         }), 500
 
-@app.route("/api/pipeline-status")
-@learner_required
-def pipeline_status():
-    """
-    OPTIMIZED: Only generates the syllabus (chapter list).
-    Individual chapters are generated on-demand when student clicks them.
-    """
-    raw_text = session.get("raw_content", "")
-    learning_profile = session.get("learning_profile", {})
-    
-    print(f"DEBUG: pipeline_status called")
-    print(f"DEBUG: raw_content exists: {bool(raw_text)}")
-    print(f"DEBUG: raw_content length: {len(raw_text)}")
-    print(f"DEBUG: session keys: {list(session.keys())}")
-    
-    @stream_with_context
-    def generate():
-        if not raw_text:
-            error_msg = "No content detected. Please go back and upload a document."
-            print(f"DEBUG: {error_msg}")
-            yield f"data: {json.dumps({'error': error_msg, 'complete': True})}\n\n"
-            return
-
-        try:
-            yield f"data: {json.dumps({'message': 'Building your personalized syllabus...', 'progress': 30, 'complete': False})}\n\n"
-            time.sleep(1)
-            
-            # Clear old chapters before generating new syllabus
-            _clear_old_chapters()
-            
-            # ONLY generate syllabus - not individual chapters
-            print("DEBUG: Starting syllabus generation...")
-            preferred_language = session.get("preferred_language", "en")
-            syllabus = generate_syllabus(raw_text, preferred_language=preferred_language)
-            print(f"DEBUG: Syllabus generated with {len(syllabus.get('chapters', []))} chapters")
-            
-            # Save syllabus to session - BEFORE continuation
-            session["ai_data"]["syllabus"] = syllabus
-            session["ai_data"]["chapters_generated"] = {}
-            
-            # Initialize chapter_progress for all chapters
-            chapters = syllabus.get("chapters", [])
-            for chapter in chapters:
-                c_id = str(chapter["id"])
-                if c_id not in session["chapter_progress"]:
-                    session["chapter_progress"][c_id] = {
-                        "completed": False, 
-                        "game_score": 0, 
-                        "quiz_score": 0, 
-                        "xp_earned": 0
-                    }
-            
-            session.modified = True
-            print(f"DEBUG: Session modified, ai_data syllabus set")
-            
-            yield f"data: {json.dumps({'message': f'Syllabus ready! {len(chapters)} chapters available.', 'progress': 80, 'complete': False})}\n\n"
-            time.sleep(1)
-            
-            print("DEBUG: Sending complete message...")
-            yield f"data: {json.dumps({'message': 'Launching learning experience...', 'progress': 100, 'complete': True})}\n\n"
-            
-        except Exception as e:
-            print(f"PIPELINE ERROR: {str(e)}")
-            import traceback
-            traceback.print_exc()
-            yield f"data: {json.dumps({'error': f'Syllabus generation failed: {str(e)}', 'complete': True})}\n\n"
-
-    return Response(generate(), mimetype="text/event-stream", headers={
-        "Cache-Control": "no-cache",
-        "Connection": "keep-alive",
-        "X-Accel-Buffering": "no"
-    })
-
 @app.route("/api/generate-chapter/<int:chapter_id>", methods=["POST"])
 @learner_required
 def generate_chapter(chapter_id):
@@ -522,16 +446,15 @@ def generate_chapter(chapter_id):
         print(f"\n🚀 [GENERATE-CHAPTER] Starting for chapter {chapter_id}")
         
         # Check if chapter is already generated
-        existing = db.execute("SELECT data_json FROM chapters WHERE id = ?", (str(chapter_id),)).fetchone()
+        existing = _chapter_row(db, chapter_id)
         if existing:
             print(f"✓ [GENERATE-CHAPTER] Chapter {chapter_id} already cached")
             return jsonify({"status": "cached", "message": "Chapter already generated"})
         
         # Get syllabus and find this chapter
         syllabus = session.get("ai_data", {}).get("syllabus")
-        if not syllabus:
-            print(f"✗ [GENERATE-CHAPTER] Syllabus not found in session")
-            return jsonify({"error": "Syllabus not found"}), 400
+        if not syllabus or not session.get("active_topic_id"):
+            return jsonify({"error": "Please start or continue a topic first."}), 400
         
         # Find chapter in syllabus
         target_chapter = None
@@ -582,9 +505,7 @@ def generate_chapter(chapter_id):
         
         # Save to database FIRST
         print(f"💾 [GENERATE-CHAPTER] Saving to database...")
-        db.execute("INSERT OR REPLACE INTO chapters (id, topic_id, data_json) VALUES (?, ?, ?)",
-                   (str(chapter_id), "current", json.dumps(full_chapter)))
-        db.commit()
+        _save_chapter(db, chapter_id, full_chapter)
         print(f"✓ [GENERATE-CHAPTER] Saved to database successfully")
         
         # Mark as generated in session
@@ -643,7 +564,7 @@ def learn(chapter_id):
     Chapter should already be generated by /api/generate-chapter.
     """
     db = get_db()
-    row = db.execute("SELECT data_json FROM chapters WHERE id = ?", (str(chapter_id),)).fetchone()
+    row = _chapter_row(db, chapter_id)
     
     if not row:
         # Fallback: chapter not found, return to chapters
@@ -680,7 +601,7 @@ def stream_audio(chapter_id):
     voice = request.args.get('voice', 'standard_female')
     
     db = get_db()
-    row = db.execute("SELECT data_json FROM chapters WHERE id = ?", (str(chapter_id),)).fetchone()
+    row = _chapter_row(db, chapter_id)
     if not row:
         return jsonify({"error": "Chapter not found"}), 404
         
@@ -715,7 +636,7 @@ def stream_audio(chapter_id):
 def game(chapter_id):
     print(f"\n🎮 [GAME] Loading game for chapter {chapter_id}")
     db = get_db()
-    row = db.execute("SELECT data_json FROM chapters WHERE id = ?", (str(chapter_id),)).fetchone()
+    row = _chapter_row(db, chapter_id)
     if not row:
         print(f"✗ [GAME] Chapter {chapter_id} not found")
         return redirect(url_for("chapters"))
@@ -755,7 +676,7 @@ def game(chapter_id):
 @learner_required
 def game_data(chapter_id):
     db = get_db()
-    row = db.execute("SELECT data_json FROM chapters WHERE id = ?", (str(chapter_id),)).fetchone()
+    row = _chapter_row(db, chapter_id)
     if not row: return jsonify({"error": "No data"}), 404
     
     chapter = json.loads(row["data_json"])
@@ -790,7 +711,7 @@ def game_complete():
 def quiz(chapter_id):
     print(f"\n📝 [QUIZ] Loading quiz for chapter {chapter_id}")
     db = get_db()
-    row = db.execute("SELECT data_json FROM chapters WHERE id = ?", (str(chapter_id),)).fetchone()
+    row = _chapter_row(db, chapter_id)
     if not row:
         print(f"✗ [QUIZ] Chapter {chapter_id} not found")
         return redirect(url_for("chapters"))
@@ -828,7 +749,7 @@ def quiz(chapter_id):
 def quiz_data(chapter_id):
     print(f"📝 [API-QUIZ-DATA] Request for chapter {chapter_id}")
     db = get_db()
-    row = db.execute("SELECT data_json FROM chapters WHERE id = ?", (str(chapter_id),)).fetchone()
+    row = _chapter_row(db, chapter_id)
     if not row:
         print(f"✗ [API-QUIZ-DATA] Chapter not found")
         return jsonify({"error": "No data"}), 404
@@ -915,7 +836,7 @@ def submit_quiz():
 @learner_required
 def results(chapter_id):
     db = get_db()
-    row = db.execute("SELECT data_json FROM chapters WHERE id = ?", (str(chapter_id),)).fetchone()
+    row = _chapter_row(db, chapter_id)
     if not row: return redirect(url_for("chapters"))
     
     chapter = json.loads(row["data_json"])
@@ -938,20 +859,6 @@ def results(chapter_id):
                            progress=progress,
                            student_name=session.get("student_name", "Explorer"),
                            topic_id=session.get("active_topic_id", 0))
-
-@app.route("/api/leaderboard", methods=["GET", "POST"])
-@learner_required
-def leaderboard():
-    db = get_db()
-    if request.method == "POST":
-        data = request.json
-        db.execute("INSERT INTO leaderboard (name, topic, score, xp, badge) VALUES (?, ?, ?, ?, ?)",
-                   (data["name"], data["topic"], data["score"], data["xp"], data["badge"]))
-        db.commit()
-        return jsonify({"status": "success"})
-    
-    rows = db.execute("SELECT * FROM leaderboard ORDER BY xp DESC LIMIT 10").fetchall()
-    return jsonify([dict(row) for row in rows])
 
 @app.route("/parent-dashboard")
 @guardian_required
@@ -1071,7 +978,7 @@ def api_generate_story():
         
         # Get chapter content from DB
         db = get_db()
-        row = db.execute("SELECT data_json FROM chapters WHERE id = ?", (str(chapter_id),)).fetchone()
+        row = _chapter_row(db, chapter_id)
         if not row:
             return jsonify({"error": "Chapter not found"}), 404
         
@@ -1100,8 +1007,7 @@ def api_generate_story():
         
         # --- SAVE TO CACHE ---
         chapter["story_data"] = story_data
-        db.execute("UPDATE chapters SET data_json = ? WHERE id = ?", (json.dumps(chapter), str(chapter_id)))
-        db.commit()
+        _save_chapter(db, chapter_id, chapter)
         
         return jsonify(story_data)
         
@@ -1125,7 +1031,7 @@ def api_generate_simple():
         
         # Get chapter content from DB
         db = get_db()
-        row = db.execute("SELECT data_json FROM chapters WHERE id = ?", (str(chapter_id),)).fetchone()
+        row = _chapter_row(db, chapter_id)
         if not row:
             return jsonify({"error": "Chapter not found"}), 404
         
@@ -1148,8 +1054,7 @@ def api_generate_simple():
         
         # --- SAVE TO CACHE ---
         chapter["simple_data"] = simple_data
-        db.execute("UPDATE chapters SET data_json = ? WHERE id = ?", (json.dumps(chapter), str(chapter_id)))
-        db.commit()
+        _save_chapter(db, chapter_id, chapter)
         
         return jsonify(simple_data)
         
@@ -1179,7 +1084,7 @@ def ask_tutor():
         narration = ""
         if chapter_id:
             db = get_db()
-            row = db.execute("SELECT data_json FROM chapters WHERE id = ?", (str(chapter_id),)).fetchone()
+            row = _chapter_row(db, chapter_id)
             if row:
                 chapter_data = json.loads(row["data_json"])
                 narration = chapter_data.get("narration_script", "")
@@ -1262,7 +1167,7 @@ def emotion_intervention():
 
         # Retrieve chapter data from DB
         db = get_db()
-        row = db.execute("SELECT data_json FROM chapters WHERE id = ?", (str(chapter_id),)).fetchone()
+        row = _chapter_row(db, chapter_id)
         if not row:
             return jsonify({"success": False, "error": "Chapter not found", "intervention": False}), 404
 
@@ -1323,14 +1228,12 @@ def dna_card(topic_id):
         
         topic_dict = {}
         chapter_progress = {}
-        chapters_generated = {}
         
         # Try to load from database for logged-in users
         if user_id:
             topic = db.execute("SELECT * FROM user_topics WHERE id = ? AND learner_id = ?", (topic_id, session["learner_id"])).fetchone()
             if topic:
                 topic_dict = dict(topic)
-                chapters_generated = json.loads(topic_dict.get("chapters_generated_json", "{}"))
         
         # Fall back to session data (for guest users or if not in DB)
         if not topic_dict:
@@ -1345,10 +1248,8 @@ def dna_card(topic_id):
                 "cognitive_style": session.get("cognitive_style", "focus"),
                 "total_xp": session.get("total_xp", 0),
                 "syllabus_json": json.dumps(syllabus),
-                "chapters_generated_json": json.dumps(ai_data.get("chapters_generated", {}))
             }
             chapter_progress = session.get("chapter_progress", {})
-            chapters_generated = ai_data.get("chapters_generated", {})
         else:
             chapter_progress = json.loads(topic_dict.get("chapter_progress_json", "{}"))
 
@@ -1366,9 +1267,9 @@ def dna_card(topic_id):
             emotion_rows = db.execute("""
                 SELECT emotion_state, COUNT(*) as cnt
                 FROM emotion_logs
-                WHERE user_id = ? AND topic_id = ?
+                WHERE learner_id = ? AND topic_id = ?
                 GROUP BY emotion_state
-            """, (user_id, topic_id)).fetchall()
+            """, (session["learner_id"], topic_id)).fetchall()
 
             for row in emotion_rows:
                 emotion_distribution[row["emotion_state"]] = row["cnt"]
@@ -1387,22 +1288,19 @@ def dna_card(topic_id):
 
         # Badge collection from generated chapters
         badge_collection = []
-        for ch_id in chapters_generated.keys():
-            row = db.execute("SELECT data_json FROM chapters WHERE id = ?", (str(ch_id),)).fetchone()
-            if row:
-                try:
-                    ch_data = json.loads(row["data_json"])
-                    badge_collection.append({
-                        "badge_emoji": ch_data.get("badge_emoji", "🏆"),
-                        "badge_name": ch_data.get("badge_name", "Learner")
-                    })
-                except:
-                    pass
+        badge_topic_id = topic_dict.get("id", session.get("active_topic_id"))
+        for row in db.execute("SELECT data_json FROM chapters WHERE topic_id = ? ORDER BY chapter_id",
+                              (badge_topic_id,)):
+            ch_data = json.loads(row["data_json"])
+            badge_collection.append({
+                "badge_emoji": ch_data.get("badge_emoji", "🏆"),
+                "badge_name": ch_data.get("badge_name", "Learner")
+            })
 
         # Learning style
         learning_style = topic_dict.get("cognitive_style", "focus").capitalize()
 
-        student_name = session.get("display_name", session.get("student_name", "Learner"))
+        student_name = session.get("student_name", "Learner")
 
         result = {
             "success": True,

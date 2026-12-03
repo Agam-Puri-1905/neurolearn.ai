@@ -96,8 +96,32 @@ ALTER TABLE users DROP COLUMN pin_hash;
 ALTER TABLE users DROP COLUMN date_of_birth;
 """
 
+# Lessons were stored by chapter number alone, so every student shared one list and
+# starting a topic wiped everyone's lessons. Now each lesson belongs to one topic.
+# Stored lessons are a regenerable cache, so they are not carried across in either direction.
+# The public leaderboard is removed: it showed children's names to everyone.
+LESSONS_UP = """
+DROP TABLE chapters;
+CREATE TABLE chapters (
+    topic_id INTEGER NOT NULL,
+    chapter_id INTEGER NOT NULL,
+    data_json TEXT NOT NULL,
+    PRIMARY KEY (topic_id, chapter_id)
+);
+DROP TABLE leaderboard;
+"""
+LESSONS_DOWN = """
+DROP TABLE chapters;
+CREATE TABLE chapters (id TEXT PRIMARY KEY, topic_id TEXT, data_json TEXT);
+CREATE TABLE leaderboard (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    name TEXT, topic TEXT, score INTEGER, xp INTEGER, badge TEXT
+);
+"""
+
 MIGRATIONS = [
     (ACCOUNTS_UP, ACCOUNTS_DOWN),
+    (LESSONS_UP, LESSONS_DOWN),
 ]
 
 
@@ -118,7 +142,8 @@ def _apply(db, script, new_version):
 
 def migrate():
     db = get_db()
-    db.executescript(BASELINE)
+    if _version(db) == 0:
+        db.executescript(BASELINE)
     for number in range(_version(db) + 1, len(MIGRATIONS) + 1):
         _apply(db, MIGRATIONS[number - 1][0], number)
     db.close()
