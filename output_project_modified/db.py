@@ -1,0 +1,144 @@
+"""SQLite access and schema migrations.
+
+Each migration is an (upgrade, downgrade) pair of SQL scripts. The database's
+PRAGMA user_version records how many have been applied.
+
+    python db.py migrate            apply all pending migrations
+    python db.py rollback <number>  undo migrations until user_version == number
+"""
+import os
+import sqlite3
+import sys
+
+# Tables that existed before migrations were introduced.
+BASELINE = """
+CREATE TABLE IF NOT EXISTS leaderboard (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    name TEXT, topic TEXT, score INTEGER, xp INTEGER, badge TEXT
+);
+CREATE TABLE IF NOT EXISTS chapters (
+    id TEXT PRIMARY KEY,
+    topic_id TEXT,
+    data_json TEXT
+);
+CREATE TABLE IF NOT EXISTS users (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    username TEXT UNIQUE NOT NULL,
+    email TEXT UNIQUE NOT NULL,
+    password_hash TEXT NOT NULL,
+    display_name TEXT,
+    user_type TEXT DEFAULT 'child',
+    age_range TEXT DEFAULT '11-13',
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+);
+CREATE TABLE IF NOT EXISTS user_topics (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    user_id INTEGER NOT NULL,
+    topic_title TEXT,
+    subject_domain TEXT,
+    syllabus_json TEXT,
+    raw_content TEXT,
+    learning_profile_json TEXT DEFAULT '{}',
+    cognitive_style TEXT DEFAULT 'focus',
+    gender TEXT DEFAULT 'female',
+    emotion TEXT DEFAULT 'okay',
+    chapter_progress_json TEXT DEFAULT '{}',
+    total_xp INTEGER DEFAULT 0,
+    chapters_generated_json TEXT DEFAULT '{}',
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    last_accessed TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    FOREIGN KEY (user_id) REFERENCES users(id)
+);
+CREATE TABLE IF NOT EXISTS emotion_logs (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    user_id INTEGER,
+    topic_id INTEGER,
+    chapter_id INTEGER,
+    emotion_state TEXT,
+    confidence REAL DEFAULT 0,
+    timestamp TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    FOREIGN KEY (user_id) REFERENCES users(id)
+);
+"""
+
+# A learner is the child who studies. They either have their own login (user_id)
+# or are managed by a teacher/parent account (guardian_id).
+# learner_id columns added to existing tables have no REFERENCES clause because
+# SQLite cannot drop a column that is part of a foreign key, which would block rollback.
+ACCOUNTS_UP = """
+ALTER TABLE users ADD COLUMN date_of_birth TEXT;
+ALTER TABLE users ADD COLUMN pin_hash TEXT;
+UPDATE users SET user_type = 'student' WHERE user_type = 'child';
+CREATE TABLE learners (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    user_id INTEGER UNIQUE REFERENCES users(id),
+    guardian_id INTEGER REFERENCES users(id),
+    name TEXT NOT NULL,
+    date_of_birth TEXT NOT NULL,
+    parent_email TEXT,
+    consent_status TEXT NOT NULL
+        CHECK (consent_status IN ('not_needed', 'pending', 'approved', 'declined')),
+    consent_given_by TEXT,
+    consent_at TIMESTAMP,
+    camera_allowed INTEGER NOT NULL DEFAULT 0,
+    profile_json TEXT NOT NULL DEFAULT '{}',
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+);
+ALTER TABLE user_topics ADD COLUMN learner_id INTEGER;
+ALTER TABLE emotion_logs ADD COLUMN learner_id INTEGER;
+"""
+ACCOUNTS_DOWN = """
+ALTER TABLE emotion_logs DROP COLUMN learner_id;
+ALTER TABLE user_topics DROP COLUMN learner_id;
+DROP TABLE learners;
+UPDATE users SET user_type = 'child' WHERE user_type = 'student';
+ALTER TABLE users DROP COLUMN pin_hash;
+ALTER TABLE users DROP COLUMN date_of_birth;
+"""
+
+MIGRATIONS = [
+    (ACCOUNTS_UP, ACCOUNTS_DOWN),
+]
+
+
+def get_db():
+    conn = sqlite3.connect(os.getenv("DATABASE_PATH", "neurolearn.db"))
+    conn.row_factory = sqlite3.Row
+    return conn
+
+
+def _version(db):
+    return db.execute("PRAGMA user_version").fetchone()[0]
+
+
+def _apply(db, script, new_version):
+    # One transaction per migration: a failure leaves the database unchanged.
+    db.executescript(f"BEGIN; {script} PRAGMA user_version = {new_version}; COMMIT;")
+
+
+def migrate():
+    db = get_db()
+    db.executescript(BASELINE)
+    for number in range(_version(db) + 1, len(MIGRATIONS) + 1):
+        _apply(db, MIGRATIONS[number - 1][0], number)
+    db.close()
+
+
+def rollback(target):
+    db = get_db()
+    for number in range(_version(db), target, -1):
+        _apply(db, MIGRATIONS[number - 1][1], number - 1)
+    db.close()
+
+
+if __name__ == "__main__":
+    from dotenv import load_dotenv
+
+    load_dotenv()
+    if sys.argv[1:2] == ["migrate"]:
+        migrate()
+    elif sys.argv[1:2] == ["rollback"] and len(sys.argv) == 3:
+        rollback(int(sys.argv[2]))
+    else:
+        sys.exit("Usage: python db.py migrate | python db.py rollback <number>")
+    print("Database is at version", _version(get_db()))

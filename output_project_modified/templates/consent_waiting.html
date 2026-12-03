@@ -1,0 +1,37 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="max-w-md mx-auto pt-10 pb-16">
+    {% if learner.consent_status == "declined" %}
+        <h1 class="text-3xl font-bold font-heading mb-3">Your parent said no for now</h1>
+        <p class="mb-6" style="color: var(--text-secondary);">
+            Your parent or guardian didn't approve this account. Have a chat with them about NeuroLearn.
+            If they change their mind, a teacher or parent can set up an account for you.
+        </p>
+    {% else %}
+        <h1 class="text-3xl font-bold font-heading mb-3">Almost there, {{ learner.name }}!</h1>
+        <p class="mb-6" style="color: var(--text-secondary);">
+            We've emailed your parent or guardian to approve your account. Once they do,
+            come back and refresh this page to start learning.
+        </p>
+
+        <div class="glass p-6 mb-4">
+            <form method="POST">
+                <button type="submit" class="btn-primary w-full py-3">Send the email again</button>
+            </form>
+        </div>
+
+        <details class="glass p-6">
+            <summary class="font-semibold cursor-pointer" style="min-height: 44px;">Wrong email address?</summary>
+            <form method="POST" class="mt-4">
+                <div class="field">
+                    <label class="field-label" for="parent_email">Parent or guardian's email</label>
+                    <input class="field-input" type="email" id="parent_email" name="parent_email" required>
+                </div>
+                <button type="submit" class="btn-secondary w-full py-3">Save and send</button>
+            </form>
+        </details>
+    {% endif %}
+
+    <p class="text-center mt-6"><a class="underline" href="{{ url_for('logout') }}">Sign out</a></p>
+</div>
+{% endblock %}

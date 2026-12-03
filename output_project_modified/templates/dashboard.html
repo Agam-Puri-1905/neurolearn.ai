@@ -15,8 +15,8 @@
                           style="color: #FF6B6B; background: rgba(255,107,107,0.1);">Student Dashboard</span>
                     <h1 class="text-3xl font-bold font-heading mt-1">Welcome back, {{ user.display_name or user.username }}!</h1>
                     <p class="text-[#9B96B0] text-sm mt-1">
-                        <i class="fas fa-user-tag mr-1 text-xs"></i> @{{ user.username }}
-                        <span class="text-white/10 mx-2">•</span>
+                        {% if user.username %}<i class="fas fa-user-tag mr-1 text-xs" aria-hidden="true"></i> @{{ user.username }}
+                        <span class="text-white/10 mx-2">•</span>{% endif %}
                         <i class="fas fa-calendar-alt mr-1 text-xs"></i> Member since {{ user.created_at[:10] if user.created_at else 'today' }}
                     </p>
                 </div>

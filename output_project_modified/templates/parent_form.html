@@ -15,7 +15,8 @@
         <div class="pf-step-dot" id="pdot-4"><span class="pf-dot-num">4</span><span class="pf-dot-label">Wellbeing</span></div>
     </div>
 
-    <form id="pf-form" action="/parent-form" method="POST" novalidate>
+    <form id="pf-form" action="{{ url_for('parent_form') }}" method="POST" novalidate>
+        <input type="hidden" name="learner_id" value="{{ learner.id }}">
         <!-- ===== STEP 1: IDENTITY ===== -->
         <div class="pf-step" id="pf-step-1" data-step="1">
             <div class="glass p-8 md:p-10 relative overflow-hidden">
@@ -28,17 +29,8 @@
                     <div class="grid md:grid-cols-2 gap-6">
                         <div class="space-y-2">
                             <label for="student_name" class="pf-label">Child's First Name <span class="text-rose" aria-hidden="true">*</span></label>
-                            <input type="text" id="student_name" name="student_name" required aria-required="true" minlength="2" class="pf-input" placeholder="e.g. Aarav" autocomplete="given-name">
+                            <input type="text" id="student_name" name="student_name" required aria-required="true" minlength="2" class="pf-input" value="{{ learner.name }}" readonly>
                             <p class="field-error hidden" id="err-name" role="alert">Name must be at least 2 characters.</p>
-                        </div>
-                        <div class="space-y-2">
-                            <label for="age_range" class="pf-label">Age Group <span class="text-rose" aria-hidden="true">*</span></label>
-                            <select id="age_range" name="age_range" required aria-required="true" class="pf-input">
-                                <option value="6-8">6 to 8 Years</option>
-                                <option value="9-12" selected>9 to 12 Years</option>
-                                <option value="13-15">13 to 15 Years</option>
-                                <option value="16-18">16 to 18 Years</option>
-                            </select>
                         </div>
                     </div>
                     <div class="grid md:grid-cols-2 gap-6">

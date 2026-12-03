@@ -5,15 +5,14 @@
 
 import os
 import sys
-import sqlite3
 import json
 import time
 import threading
-from functools import wraps
-from flask import Flask, render_template, request, redirect, url_for, session, jsonify, Response, send_from_directory, stream_with_context, flash
+from flask import Flask, render_template, request, redirect, url_for, session, jsonify, Response, stream_with_context, flash
 from flask_session import Session
 from dotenv import load_dotenv
-from werkzeug.security import generate_password_hash, check_password_hash
+from db import get_db, migrate
+from accounts import bp as accounts_bp, learner_required, guardian_required, own_learner
 from utils.ai_processor import extract_text_from_pdf, generate_syllabus, process_chapter, call_llm
 from utils.tts_engine import generate_chapter_audio_stream, get_voice_for_language
 from utils.story_generator import generate_manga_story, generate_manga_images_batch, generate_simplified_content
@@ -34,103 +33,8 @@ app.config["SESSION_TYPE"] = "filesystem"
 app.config["SESSION_PERMANENT"] = False
 Session(app)
 
-# Database Setup
-def get_db():
-    conn = sqlite3.connect(os.getenv("DATABASE_PATH", "neurolearn.db"))
-    conn.row_factory = sqlite3.Row
-    return conn
-
-def init_db():
-    with app.app_context():
-        db = get_db()
-        # Leaderboard Table
-        db.execute("""
-            CREATE TABLE IF NOT EXISTS leaderboard (
-                id INTEGER PRIMARY KEY AUTOINCREMENT,
-                name TEXT,
-                topic TEXT,
-                score INTEGER,
-                xp INTEGER,
-                badge TEXT
-            )
-        """)
-        # Chapters Table (Persistence layer for synthesized content)
-        db.execute("""
-            CREATE TABLE IF NOT EXISTS chapters (
-                id TEXT PRIMARY KEY,
-                topic_id TEXT,
-                data_json TEXT
-            )
-        """)
-        # Users Table
-        db.execute("""
-            CREATE TABLE IF NOT EXISTS users (
-                id INTEGER PRIMARY KEY AUTOINCREMENT,
-                username TEXT UNIQUE NOT NULL,
-                email TEXT UNIQUE NOT NULL,
-                password_hash TEXT NOT NULL,
-                display_name TEXT,
-                user_type TEXT DEFAULT 'child',
-                age_range TEXT DEFAULT '11-13',
-                created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
-            )
-        """)
-        # User Topics Table — persists learning sessions per user
-        db.execute("""
-            CREATE TABLE IF NOT EXISTS user_topics (
-                id INTEGER PRIMARY KEY AUTOINCREMENT,
-                user_id INTEGER NOT NULL,
-                topic_title TEXT,
-                subject_domain TEXT,
-                syllabus_json TEXT,
-                raw_content TEXT,
-                learning_profile_json TEXT DEFAULT '{}',
-                cognitive_style TEXT DEFAULT 'focus',
-                gender TEXT DEFAULT 'female',
-                emotion TEXT DEFAULT 'okay',
-                chapter_progress_json TEXT DEFAULT '{}',
-                total_xp INTEGER DEFAULT 0,
-                chapters_generated_json TEXT DEFAULT '{}',
-                created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-                last_accessed TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-                FOREIGN KEY (user_id) REFERENCES users(id)
-            )
-        """)
-        # Emotion Logs Table — records webcam emotion detections
-        db.execute("""
-            CREATE TABLE IF NOT EXISTS emotion_logs (
-                id INTEGER PRIMARY KEY AUTOINCREMENT,
-                user_id INTEGER,
-                topic_id INTEGER,
-                chapter_id INTEGER,
-                emotion_state TEXT,
-                confidence REAL DEFAULT 0,
-                timestamp TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-                FOREIGN KEY (user_id) REFERENCES users(id)
-            )
-        """)
-        db.commit()
-
-init_db()
-
-# --- AUTH HELPERS ---
-
-def login_required(f):
-    @wraps(f)
-    def decorated_function(*args, **kwargs):
-        if not session.get("user_id"):
-            return redirect(url_for("login"))
-        return f(*args, **kwargs)
-    return decorated_function
-
-def get_current_user():
-    """Get current logged-in user dict or None."""
-    user_id = session.get("user_id")
-    if not user_id:
-        return None
-    db = get_db()
-    row = db.execute("SELECT * FROM users WHERE id = ?", (user_id,)).fetchone()
-    return dict(row) if row else None
+migrate()
+app.register_blueprint(accounts_bp)
 
 def _save_topic_progress():
     """Persist current session topic progress to user_topics table."""
@@ -180,89 +84,6 @@ def favicon():
     """Return a simple favicon or 204 No Content to prevent 404 errors"""
     return '', 204
 
-# --- AUTH ROUTES ---
-
-@app.route("/signup", methods=["GET", "POST"])
-def signup():
-    if session.get("user_id"):
-        return redirect(url_for("dashboard"))
-    
-    # Get role from query param (child or parent)
-    role = request.args.get("role", "child")
-    if role not in ("child", "parent"):
-        role = "child"
-    
-    if request.method == "POST":
-        username = request.form.get("username", "").strip()
-        email = request.form.get("email", "").strip().lower()
-        password = request.form.get("password", "")
-        confirm = request.form.get("confirm_password", "")
-        display_name = request.form.get("display_name", "").strip() or username
-        role = request.form.get("user_type", role)
-        age_range = request.form.get("age_range", "11-13")
-
-        errors = []
-        if not username or len(username) < 3:
-            errors.append("Username must be at least 3 characters.")
-        if not email or "@" not in email:
-            errors.append("Please enter a valid email address.")
-        if not password or len(password) < 6:
-            errors.append("Password must be at least 6 characters.")
-        if password != confirm:
-            errors.append("Passwords do not match.")
-
-        if errors:
-            return render_template("signup.html", errors=errors, username=username, email=email, display_name=display_name, role=role)
-
-        db = get_db()
-        if db.execute("SELECT id FROM users WHERE username = ?", (username,)).fetchone():
-            errors.append("Username already taken.")
-        if db.execute("SELECT id FROM users WHERE email = ?", (email,)).fetchone():
-            errors.append("Email already registered.")
-        if errors:
-            return render_template("signup.html", errors=errors, username=username, email=email, display_name=display_name, role=role)
-
-        pw_hash = generate_password_hash(password)
-        db.execute("INSERT INTO users (username, email, password_hash, display_name, user_type, age_range) VALUES (?, ?, ?, ?, ?, ?)",
-                   (username, email, pw_hash, display_name, role, age_range))
-        db.commit()
-        user = db.execute("SELECT * FROM users WHERE username = ?", (username,)).fetchone()
-        session["user_id"] = user["id"]
-        session["username"] = user["username"]
-        session["display_name"] = user["display_name"]
-        session["user_type"] = role
-        session["age_range"] = age_range
-        session["student_name"] = display_name
-        print(f"✓ [AUTH] New user registered: {username} (id={user['id']}, type={role}, age={age_range})")
-        return redirect(url_for("dashboard"))
-
-    return render_template("signup.html", errors=[], username="", email="", display_name="", role=role)
-
-@app.route("/login", methods=["GET", "POST"])
-def login():
-    if session.get("user_id"):
-        return redirect(url_for("dashboard"))
-    if request.method == "POST":
-        login_id = request.form.get("login_id", "").strip()
-        password = request.form.get("password", "")
-
-        db = get_db()
-        user = db.execute("SELECT * FROM users WHERE username = ? OR email = ?", (login_id, login_id.lower())).fetchone()
-
-        if not user or not check_password_hash(user["password_hash"], password):
-            return render_template("login.html", error="Invalid username/email or password.", login_id=login_id)
-
-        session["user_id"] = user["id"]
-        session["username"] = user["username"]
-        session["display_name"] = user["display_name"]
-        session["user_type"] = user["user_type"] or "child"
-        session["age_range"] = user["age_range"] or "11-13"
-        session["student_name"] = user["display_name"]
-        print(f"✓ [AUTH] User logged in: {user['username']} (id={user['id']}, type={user['user_type']}, age={session['age_range']})")
-        return redirect(url_for("dashboard"))
-
-    return render_template("login.html", error=None, login_id="")
-
 @app.route("/logout")
 def logout():
     # Save progress before logging out
@@ -273,12 +94,17 @@ def logout():
 # --- DASHBOARD ---
 
 @app.route("/dashboard")
-@login_required
+@learner_required
 def dashboard():
     db = get_db()
-    user_id = session["user_id"]
-    user = db.execute("SELECT * FROM users WHERE id = ?", (user_id,)).fetchone()
-    topics = db.execute("SELECT * FROM user_topics WHERE user_id = ? ORDER BY last_accessed DESC", (user_id,)).fetchall()
+    learner = db.execute("SELECT * FROM learners WHERE id = ?", (session["learner_id"],)).fetchone()
+    user = {
+        "display_name": learner["name"],
+        "username": session.get("username") if learner["user_id"] else None,
+        "created_at": learner["created_at"],
+    }
+    topics = db.execute("SELECT * FROM user_topics WHERE learner_id = ? ORDER BY last_accessed DESC",
+                        (session["learner_id"],)).fetchall()
 
     topic_list = []
     total_xp_all = 0
@@ -301,17 +127,17 @@ def dashboard():
         })
 
     return render_template("dashboard.html",
-                           user=dict(user),
+                           user=user,
                            topics=topic_list,
                            total_xp_all=total_xp_all)
 
 @app.route("/api/continue-topic/<int:topic_id>", methods=["POST"])
-@login_required
+@learner_required
 def continue_topic(topic_id):
     """Restore a saved topic into the session so the user can continue learning."""
     db = get_db()
-    user_id = session["user_id"]
-    topic = db.execute("SELECT * FROM user_topics WHERE id = ? AND user_id = ?", (topic_id, user_id)).fetchone()
+    topic = db.execute("SELECT * FROM user_topics WHERE id = ? AND learner_id = ?",
+                       (topic_id, session["learner_id"])).fetchone()
     if not topic:
         return jsonify({"error": "Topic not found"}), 404
 
@@ -331,9 +157,7 @@ def continue_topic(topic_id):
     session["cognitive_style"] = topic["cognitive_style"] or "focus"
     session["gender"] = topic["gender"] or "female"
     session["emotion"] = topic["emotion"] or "okay"
-    session["student_name"] = session.get("display_name", "Learner")
     session["active_topic_id"] = topic["id"]
-    session["user_type"] = "child"
     session.modified = True
 
     # Update last_accessed
@@ -344,12 +168,11 @@ def continue_topic(topic_id):
     return jsonify({"redirect": url_for("chapters")})
 
 @app.route("/api/delete-topic/<int:topic_id>", methods=["POST"])
-@login_required
+@learner_required
 def delete_topic(topic_id):
     """Delete a saved topic."""
     db = get_db()
-    user_id = session["user_id"]
-    db.execute("DELETE FROM user_topics WHERE id = ? AND user_id = ?", (topic_id, user_id))
+    db.execute("DELETE FROM user_topics WHERE id = ? AND learner_id = ?", (topic_id, session["learner_id"]))
     db.commit()
     return jsonify({"status": "deleted"})
 
@@ -360,44 +183,47 @@ def index():
     return render_template("index.html")
 
 @app.route("/upload", methods=["POST"])
+@learner_required
 def upload():
-    user_type = request.form.get("user_type")
-    content_type = request.form.get("content_type") # 'file' or 'text'
-    
-    raw_text = ""
-    if content_type == "file":
-        if "file" not in request.files:
-            return jsonify({"error": "No file uploaded"}), 400
-        file = request.files["file"]
-        raw_text = extract_text_from_pdf(file)
+    if request.form.get("content_type") == "file":
+        file = request.files.get("file")
+        if not file or not file.filename:
+            return jsonify({"error": "Please choose a PDF or text file."}), 400
+        try:
+            if file.filename.lower().endswith(".txt"):
+                raw_text = file.read().decode("utf-8", errors="replace").strip()
+            else:
+                raw_text = extract_text_from_pdf(file)
+        except ValueError:
+            return jsonify({"error": "We couldn't read that file. Please try another PDF, or paste the text instead."}), 400
     else:
         raw_text = request.form.get("text_input", "").strip()
 
     if not raw_text:
-        return jsonify({"error": "No content provided"}), 400
+        return jsonify({"error": "We couldn't find any text. If your PDF is a scanned image, please paste the text instead."}), 400
 
-    session["user_type"] = user_type
     session["raw_content"] = raw_text
     session["word_count"] = len(raw_text.split())
-    session["ai_data"] = {"syllabus": None}  # Initialize ai_data dictionary
-    session["chapter_progress"] = {}  # Initialize chapter progress tracking
-    
-    if user_type == "parent":
-        return jsonify({"redirect": url_for("parent_form")})
-    else:
-        # Default profile for child
-        session["learning_profile"] = {
-            "student_name": "Learner",
-            "age_range": session.get("age_range", "11-13"),
-            "has_adhd": False, "has_dyslexia": False, "has_autism": False,
-            "has_anxiety": False, "slow_processing": False, 
-            "working_memory": False, "sensory_sensitive": False,
-            "confidence_level": "medium"
-        }
-        return jsonify({"redirect": url_for("onboarding")})
+    session["ai_data"] = {"syllabus": None}
+    session["chapter_progress"] = {}
+    return jsonify({"redirect": url_for("onboarding")})
+
+def _int_field(data, name, default, low, high):
+    """Read a whole number from a form, falling back to the default when missing or out of range."""
+    try:
+        value = int(data.get(name, default))
+    except ValueError:
+        return default
+    return value if low <= value <= high else default
+
 
 @app.route("/parent-form", methods=["GET", "POST"])
+@guardian_required
 def parent_form():
+    learner = own_learner(request.values.get("learner_id", type=int))
+    if not learner:
+        flash("Choose a student first.")
+        return redirect(url_for("accounts.students"))
     if request.method == "POST":
         data = request.form
         needs = data.getlist("needs")
@@ -422,20 +248,18 @@ def parent_form():
         tts_rate_map = {"typical": "+0%", "slight": "-10%", "noticeable": "-20%", "very_slow": "-30%"}
         
         # Parse confidence level from slider
-        confidence_raw = int(data.get("confidence_level", "3"))
+        confidence_raw = _int_field(data, "confidence_level", 3, 1, 5)
         confidence_level = "low" if confidence_raw <= 2 else ("high" if confidence_raw >= 4 else "medium")
         
-        session["learning_profile"] = {
-            # Identity
-            "student_name": data.get("student_name", "Learner"),
-            "age_range": data.get("age_range", "11-13"),
+        # Name and age come from the student record when a learning session starts.
+        profile = {
             "gender": data.get("gender", "no_preference"),
             "home_language": data.get("home_language", "en"),
             
             # ADHD
             "has_adhd": has_adhd,
             "adhd_subtype": adhd_subtype,
-            "session_length_pref": int(data.get("session_length", "10")),
+            "session_length_pref": _int_field(data, "session_length", 10, 1, 60),
             "special_interests": special_interests,
             
             # Reading/Dyslexia
@@ -490,12 +314,16 @@ def parent_form():
             "parent_notes": data.get("parent_notes", "")[:200],
         }
         
-        session["student_name"] = session["learning_profile"]["student_name"]
-        return redirect(url_for("onboarding"))
-    
-    return render_template("parent_form.html")
+        db = get_db()
+        db.execute("UPDATE learners SET profile_json = ? WHERE id = ?", (json.dumps(profile), learner["id"]))
+        db.commit()
+        flash(f"{learner['name']}'s learning profile is saved.")
+        return redirect(url_for("accounts.students"))
+
+    return render_template("parent_form.html", learner=learner)
 
 @app.route("/onboarding", methods=["GET", "POST"])
+@learner_required
 def onboarding():
     if request.method == "POST":
         data = request.json
@@ -518,10 +346,12 @@ def onboarding():
                            user_type=session.get("user_type"))
 
 @app.route("/loading")
+@learner_required
 def loading_page():
     return render_template("loading.html")
 
 @app.route("/api/init-pipeline", methods=["POST"])
+@learner_required
 def init_pipeline():
     """
     Synchronous endpoint to initialize pipeline.
@@ -574,34 +404,23 @@ def init_pipeline():
         session.modified = True
         print(f"DEBUG: Session saved with syllabus")
         
-        # Persist topic for logged-in users, OR generate a temporary topic ID for guests
-        if session.get("user_id"):
-            db = get_db()
-            topic_title = syllabus.get("topic_title", "Learning Module")
-            subject_domain = syllabus.get("subject_domain", "General")
-            cursor = db.execute("""INSERT INTO user_topics 
-                (user_id, topic_title, subject_domain, syllabus_json, raw_content, 
-                 learning_profile_json, cognitive_style, gender, emotion, chapter_progress_json, total_xp)
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
-                (session["user_id"], topic_title, subject_domain,
-                 json.dumps(syllabus), session.get("raw_content", ""),
-                 json.dumps(session.get("learning_profile", {})),
-                 session.get("cognitive_style", "focus"),
-                 session.get("gender", "female"),
-                 session.get("emotion", "okay"),
-                 json.dumps(session.get("chapter_progress", {})),
-                 0))
-            db.commit()
-            session["active_topic_id"] = cursor.lastrowid
-            session.modified = True
-            print(f"DEBUG: Created user_topic id={cursor.lastrowid} for user {session['user_id']}")
-        else:
-            # For guest users, use a synthetic topic ID based on session ID
-            import hashlib
-            session_hash = int(hashlib.md5(str(id(session)).encode()).hexdigest(), 16) % 100000
-            session["active_topic_id"] = session_hash + 1  # Ensure positive, non-zero
-            print(f"DEBUG: Guest session - assigned synthetic topic_id={session['active_topic_id']}")
-        
+        db = get_db()
+        cursor = db.execute("""INSERT INTO user_topics
+            (user_id, learner_id, topic_title, subject_domain, syllabus_json, raw_content,
+             learning_profile_json, cognitive_style, gender, emotion, chapter_progress_json, total_xp)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+            (session["user_id"], session["learner_id"],
+             syllabus.get("topic_title", "Learning Module"), syllabus.get("subject_domain", "General"),
+             json.dumps(syllabus), session.get("raw_content", ""),
+             json.dumps(session.get("learning_profile", {})),
+             session.get("cognitive_style", "focus"),
+             session.get("gender", "female"),
+             session.get("emotion", "okay"),
+             json.dumps(session.get("chapter_progress", {})),
+             0))
+        db.commit()
+        session["active_topic_id"] = cursor.lastrowid
+
         return jsonify({
             "success": True,
             "chapters_count": len(chapters),
@@ -618,6 +437,7 @@ def init_pipeline():
         }), 500
 
 @app.route("/api/pipeline-status")
+@learner_required
 def pipeline_status():
     """
     OPTIMIZED: Only generates the syllabus (chapter list).
@@ -690,6 +510,7 @@ def pipeline_status():
     })
 
 @app.route("/api/generate-chapter/<int:chapter_id>", methods=["POST"])
+@learner_required
 def generate_chapter(chapter_id):
     """
     Generate a single chapter on-demand when student clicks it.
@@ -788,6 +609,7 @@ def generate_chapter(chapter_id):
         return jsonify({"error": str(e)}), 500
 
 @app.route("/chapters")
+@learner_required
 def chapters():
     print(f"DEBUG: /chapters called")
     print(f"DEBUG: session keys: {list(session.keys())}")
@@ -814,6 +636,7 @@ def chapters():
                            total_xp=session.get("total_xp", 0))
 
 @app.route("/learn/<int:chapter_id>")
+@learner_required
 def learn(chapter_id):
     """
     Display learning content for a chapter.
@@ -848,44 +671,8 @@ def learn(chapter_id):
                            topic_id=session.get("active_topic_id", 0),
                            preferred_language=session.get("preferred_language", "en"))
 
-@app.route("/api/debug-chapter/<int:chapter_id>")
-def debug_chapter(chapter_id):
-    """Debug endpoint to see what's in the database and what files exist"""
-    import os
-    db = get_db()
-    
-    print(f"\n🔍 [DEBUG] Checking chapter {chapter_id}...")
-    
-    # Check database
-    row = db.execute("SELECT data_json FROM chapters WHERE id = ?", (str(chapter_id),)).fetchone()
-    if not row:
-        return jsonify({"error": "Chapter not in database"}), 404
-    
-    chapter = json.loads(row["data_json"])
-    audio_url = chapter.get("audio_url")
-    
-    print(f"✓ Found in database")
-    print(f"  - audio_url field: {audio_url}")
-    print(f"  - narration_script length: {len(chapter.get('narration_script', ''))}")
-    
-    # Check files
-    audio_dir = "static/audio"
-    if os.path.exists(audio_dir):
-        files = os.listdir(audio_dir)
-        print(f"✓ Audio directory exists with {len(files)} files:")
-        for f in files[:5]:  # Show first 5
-            size = os.path.getsize(os.path.join(audio_dir, f))
-            print(f"    - {f} ({size} bytes)")
-    else:
-        print(f"✗ Audio directory doesn't exist")
-    
-    # Check if audio file exists
-    return jsonify({
-        "chapter_id": chapter_id,
-        "narration_length": len(chapter.get('narration_script', ''))
-    })
-
 @app.route("/api/audio/stream/<int:chapter_id>")
+@learner_required
 def stream_audio(chapter_id):
     """Generates audio dynamically on the fly without saving"""
     print(f"\n🔊 [STREAM-AUDIO] Request for chapter {chapter_id}")
@@ -924,6 +711,7 @@ def stream_audio(chapter_id):
         return jsonify({"error": str(e)}), 500
 
 @app.route("/game/<int:chapter_id>")
+@learner_required
 def game(chapter_id):
     print(f"\n🎮 [GAME] Loading game for chapter {chapter_id}")
     db = get_db()
@@ -964,6 +752,7 @@ def game(chapter_id):
     return render_template("game.html", chapter=chapter)
 
 @app.route("/api/game-data/<int:chapter_id>")
+@learner_required
 def game_data(chapter_id):
     db = get_db()
     row = db.execute("SELECT data_json FROM chapters WHERE id = ?", (str(chapter_id),)).fetchone()
@@ -979,6 +768,7 @@ def game_data(chapter_id):
     })
 
 @app.route("/api/game-complete", methods=["POST"])
+@learner_required
 def game_complete():
     data = request.json
     c_id = str(data.get("chapter_id"))
@@ -996,6 +786,7 @@ def game_complete():
     return jsonify({"status": "saved", "chapter_id": c_id, "score": score})
 
 @app.route("/quiz/<int:chapter_id>")
+@learner_required
 def quiz(chapter_id):
     print(f"\n📝 [QUIZ] Loading quiz for chapter {chapter_id}")
     db = get_db()
@@ -1033,6 +824,7 @@ def quiz(chapter_id):
     return render_template("quiz.html", chapter=chapter)
 
 @app.route("/api/quiz-data/<int:chapter_id>")
+@learner_required
 def quiz_data(chapter_id):
     print(f"📝 [API-QUIZ-DATA] Request for chapter {chapter_id}")
     db = get_db()
@@ -1061,6 +853,7 @@ def quiz_data(chapter_id):
     return jsonify({"questions": questions})
 
 @app.route("/api/submit-quiz", methods=["POST"])
+@learner_required
 def submit_quiz():
     data = request.json
     c_id = str(data.get("chapter_id"))
@@ -1119,6 +912,7 @@ def submit_quiz():
     })
 
 @app.route("/results/<int:chapter_id>")
+@learner_required
 def results(chapter_id):
     db = get_db()
     row = db.execute("SELECT data_json FROM chapters WHERE id = ?", (str(chapter_id),)).fetchone()
@@ -1146,6 +940,7 @@ def results(chapter_id):
                            topic_id=session.get("active_topic_id", 0))
 
 @app.route("/api/leaderboard", methods=["GET", "POST"])
+@learner_required
 def leaderboard():
     db = get_db()
     if request.method == "POST":
@@ -1159,6 +954,7 @@ def leaderboard():
     return jsonify([dict(row) for row in rows])
 
 @app.route("/parent-dashboard")
+@guardian_required
 def parent_dashboard():
     if session.get("user_type") != "parent":
         return redirect(url_for("index"))
@@ -1206,8 +1002,11 @@ def parent_dashboard():
 # --- EMOTION & ADAPTIVE MODE ENDPOINTS ---
 
 @app.route("/api/emotion-log", methods=["POST"])
+@learner_required
 def emotion_log():
     """Record an emotion reading from the webcam detector."""
+    if not session.get("camera_allowed"):
+        return jsonify({"error": "Webcam is not allowed for this student."}), 403
     try:
         data = request.json
         user_id = session.get("user_id")
@@ -1220,9 +1019,9 @@ def emotion_log():
         if user_id:
             db = get_db()
             db.execute("""
-                INSERT INTO emotion_logs (user_id, topic_id, chapter_id, emotion_state, confidence)
-                VALUES (?, ?, ?, ?, ?)
-            """, (user_id, topic_id, chapter_id, emotion_state, confidence))
+                INSERT INTO emotion_logs (user_id, learner_id, topic_id, chapter_id, emotion_state, confidence)
+                VALUES (?, ?, ?, ?, ?, ?)
+            """, (user_id, session["learner_id"], topic_id, chapter_id, emotion_state, confidence))
             db.commit()
         
         return jsonify({"status": "logged", "state": emotion_state})
@@ -1232,7 +1031,7 @@ def emotion_log():
 
 
 @app.route("/api/emotion-analytics/<int:topic_id>")
-@login_required
+@learner_required
 def emotion_analytics(topic_id):
     """Get emotion analytics for a specific topic (for parent dashboard)."""
     try:
@@ -1260,6 +1059,7 @@ def emotion_analytics(topic_id):
 
 
 @app.route("/api/generate-story", methods=["POST"])
+@learner_required
 def api_generate_story():
     """Generate manga-style story panels for Story Mode."""
     try:
@@ -1313,6 +1113,7 @@ def api_generate_story():
 
 
 @app.route("/api/generate-simple", methods=["POST"])
+@learner_required
 def api_generate_simple():
     """Generate simplified content for Simple Mode."""
     try:
@@ -1362,7 +1163,7 @@ def api_generate_simple():
 # === FEATURE 1: SOCRATIC AI TUTOR ===
 
 @app.route("/api/ask-tutor", methods=["POST"])
-@login_required
+@learner_required
 def ask_tutor():
     """Socratic AI Tutor — answers questions strictly from chapter context."""
     try:
@@ -1434,9 +1235,11 @@ def ask_tutor():
 # === FEATURE 3: LIVE COGNITIVE LOAD INTERVENTION ===
 
 @app.route("/api/emotion-intervention", methods=["POST"])
-@login_required
+@learner_required
 def emotion_intervention():
     """Trigger mid-lesson content simplification based on sustained emotional state."""
+    if not session.get("camera_allowed"):
+        return jsonify({"error": "Webcam is not allowed for this student."}), 403
     try:
         data = request.json
         state = data.get("state", "")
@@ -1448,9 +1251,9 @@ def emotion_intervention():
         if user_id and chapter_id:
             db = get_db()
             db.execute("""
-                INSERT INTO emotion_logs (user_id, topic_id, chapter_id, emotion_state, confidence)
-                VALUES (?, ?, ?, ?, ?)
-            """, (user_id, topic_id or session.get("active_topic_id"), chapter_id, state, 0.9))
+                INSERT INTO emotion_logs (user_id, learner_id, topic_id, chapter_id, emotion_state, confidence)
+                VALUES (?, ?, ?, ?, ?, ?)
+            """, (user_id, session["learner_id"], topic_id or session.get("active_topic_id"), chapter_id, state, 0.9))
             db.commit()
 
         # Only intervene for distress states
@@ -1511,6 +1314,7 @@ def emotion_intervention():
 # === FEATURE 4: PROGRESS DNA CARD ===
 
 @app.route("/api/dna-card/<int:topic_id>")
+@learner_required
 def dna_card(topic_id):
     """Generate Progress DNA Card data for a topic. Works for both logged-in and guest users."""
     try:
@@ -1523,7 +1327,7 @@ def dna_card(topic_id):
         
         # Try to load from database for logged-in users
         if user_id:
-            topic = db.execute("SELECT * FROM user_topics WHERE id = ? AND user_id = ?", (topic_id, user_id)).fetchone()
+            topic = db.execute("SELECT * FROM user_topics WHERE id = ? AND learner_id = ?", (topic_id, session["learner_id"])).fetchone()
             if topic:
                 topic_dict = dict(topic)
                 chapters_generated = json.loads(topic_dict.get("chapters_generated_json", "{}"))
@@ -1945,7 +1749,7 @@ def _make_bot_plan(curriculum: dict) -> list:
 # ── Flask Routes ──────────────────────────────────────────────
 
 @app.route("/study-battle")
-@login_required
+@learner_required
 def study_battle_lobby():
     user_id = session.get("user_id")
     username = session.get("username")
@@ -1959,7 +1763,7 @@ def study_battle_lobby():
 
 
 @app.route("/api/battle/create-room", methods=["POST"])
-@login_required
+@learner_required
 def battle_create_room():
     user_id = session.get("user_id")
     username = session.get("username")
@@ -2014,7 +1818,7 @@ def battle_create_room():
 
 
 @app.route("/api/battle/state/<room_code>", methods=["GET", "POST"])
-@login_required
+@learner_required
 def battle_state(room_code):
     """
     GET  → returns current room snapshot (for polling).
@@ -2060,7 +1864,7 @@ def battle_state(room_code):
 
 
 @app.route("/api/battle/start-round", methods=["POST"])
-@login_required
+@learner_required
 def battle_start_round():
     """Called when a quiz round begins — starts bot's think timer."""
     body = request.get_json() or {}
@@ -2078,7 +1882,7 @@ def battle_start_round():
 
 
 @app.route("/api/battle/end", methods=["POST"])
-@login_required
+@learner_required
 def battle_end():
     body = request.get_json() or {}
     room_code = body.get("roomCode", "")
@@ -2090,7 +1894,7 @@ def battle_end():
 
 
 @app.route("/api/battle/cancel", methods=["POST"])
-@login_required
+@learner_required
 def battle_cancel():
     body = request.get_json() or {}
     room_code = body.get("roomCode", "")

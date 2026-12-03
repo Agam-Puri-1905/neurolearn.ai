@@ -1,0 +1,49 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="max-w-md mx-auto pt-10 pb-16">
+    <h1 class="text-3xl font-bold font-heading mb-2">Add a student</h1>
+    <p class="mb-8" style="color: var(--text-secondary);">Next, you'll fill in how they learn best.</p>
+
+    {% include "_form_errors.html" %}
+
+    <form method="POST" class="glass p-6 md:p-8" novalidate>
+        <div class="field">
+            <label class="field-label" for="name">Student's first name</label>
+            <input class="field-input" type="text" id="name" name="name" required maxlength="60"
+                   value="{{ form.get('name', '') }}">
+        </div>
+        <div class="field">
+            <label class="field-label" for="date_of_birth">Date of birth</label>
+            <input class="field-input" type="date" id="date_of_birth" name="date_of_birth" required
+                   value="{{ form.get('date_of_birth', '') }}" max="{{ today }}">
+        </div>
+
+        {% if is_teacher %}
+        <div class="field">
+            <label class="field-label" for="parent_email">Parent or guardian's email</label>
+            <input class="field-input" type="email" id="parent_email" name="parent_email"
+                   value="{{ form.get('parent_email', '') }}" aria-describedby="parent-email-hint">
+            <p class="field-hint" id="parent-email-hint">
+                For students under 18, we email the parent to approve the account and choose whether to allow the webcam.
+            </p>
+        </div>
+        {% else %}
+        <div class="field">
+            <label class="field-check">
+                <input type="checkbox" name="confirm_guardian" value="yes" {% if form.get('confirm_guardian') %}checked{% endif %}>
+                <span>I am this student's parent or legal guardian.</span>
+            </label>
+        </div>
+        <div class="field">
+            <label class="field-check">
+                <input type="checkbox" name="allow_camera" value="yes" {% if form.get('allow_camera') %}checked{% endif %}>
+                <span>Optional: allow webcam mood detection. Video stays on the device; only mood labels such as "focused" are saved.</span>
+            </label>
+        </div>
+        {% endif %}
+
+        <button type="submit" class="btn-primary w-full py-3 mt-2">Add student</button>
+    </form>
+    <p class="text-center mt-6"><a class="underline" href="{{ url_for('accounts.students') }}">Back to my students</a></p>
+</div>
+{% endblock %}

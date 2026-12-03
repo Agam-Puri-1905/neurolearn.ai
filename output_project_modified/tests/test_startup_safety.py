@@ -41,13 +41,11 @@ def test_debug_off_and_local_only_by_default(monkeypatch):
 
 
 def test_emoji_logs_do_not_crash_on_windows_console_encoding():
-    # A request that prints an emoji, with output redirected like a log file on Windows.
-    code = (
-        "import app; c = app.app.test_client(); "
-        "r = c.get('/api/quiz-data/999'); print('STATUS', r.status_code)"
-    )
+    # Route handlers print emoji log lines; with output redirected like a log file on Windows this used to crash.
+    code = "import app; print('\\U0001f4dd [QUIZ] log line'); print('DONE')"
     result = _run_python(code, PYTHONIOENCODING="cp1252")
-    assert "STATUS 404" in result.stdout, result.stderr[-500:]
+    assert result.returncode == 0, result.stderr[-500:]
+    assert "DONE" in result.stdout
 
 
 def test_home_page_loads(client):

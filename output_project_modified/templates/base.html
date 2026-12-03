@@ -83,48 +83,35 @@
                 <i class="fas fa-moon" id="theme-icon"></i>
             </button>
 
-            {% if session.get('user_id') %}
-                {% if session.get('student_name') %}
-                    <div class="hidden md:flex items-center gap-2 px-3 py-1.5 rounded-lg" style="background: var(--bg-tertiary); border: 1px solid var(--border-glass);">
-                        <span class="text-[10px] font-semibold uppercase tracking-wider" style="color: var(--text-muted);">STUDENT</span>
-                        <span class="text-sm font-semibold">{{ session.get('display_name', session['student_name']) }}</span>
-                    </div>
-                {% endif %}
-                <div class="flex items-center gap-1.5 px-3 py-1.5 rounded-lg" style="background: var(--amber-glow); border: 1px solid rgba(240,160,48,0.15);">
-                    <i class="fas fa-bolt text-xs" style="color: var(--amber);"></i>
-                    <span class="text-xs font-bold" style="color: var(--amber);">{{ session.get('total_xp', 0) }} XP</span>
-                </div>
-                <a href="/dashboard" class="text-sm hover:opacity-80 transition-opacity font-medium" style="color: var(--indigo);" title="Dashboard" id="nav-dashboard">
-                    <i class="fas fa-th-large mr-1"></i><span class="hidden md:inline">Dashboard</span>
-                </a>
-                {% if session.get('user_type') == 'parent' %}
-                    <a href="/parent-dashboard" class="text-sm hover:opacity-80 transition-opacity" style="color: var(--text-secondary);" id="nav-parent-view">Parent View</a>
-                {% endif %}
-                <a href="/logout" class="text-sm hover:opacity-80 transition-opacity" style="color: var(--text-muted);" title="Sign Out" id="nav-logout">
-                    <i class="fas fa-sign-out-alt"></i>
-                </a>
-            {% elif session.get('student_name') %}
+            {% if session.get('learner_id') %}
                 <div class="hidden md:flex items-center gap-2 px-3 py-1.5 rounded-lg" style="background: var(--bg-tertiary); border: 1px solid var(--border-glass);">
-                    <span class="text-[10px] font-semibold uppercase tracking-wider" style="color: var(--text-muted);">GUEST</span>
+                    <span class="text-[10px] font-semibold uppercase tracking-wider" style="color: var(--text-muted);">STUDENT</span>
                     <span class="text-sm font-semibold">{{ session['student_name'] }}</span>
                 </div>
                 <div class="flex items-center gap-1.5 px-3 py-1.5 rounded-lg" style="background: var(--amber-glow); border: 1px solid rgba(240,160,48,0.15);">
                     <i class="fas fa-bolt text-xs" style="color: var(--amber);"></i>
                     <span class="text-xs font-bold" style="color: var(--amber);">{{ session.get('total_xp', 0) }} XP</span>
                 </div>
-                {% if session.get('user_type') == 'parent' %}
-                    <a href="/parent-dashboard" class="text-sm hover:opacity-80 transition-opacity" style="color: var(--text-secondary);" id="nav-parent-dash">Parent Dashboard</a>
+                <a href="/dashboard" class="text-sm hover:opacity-80 transition-opacity font-medium" style="color: var(--indigo);" id="nav-dashboard">
+                    <i class="fas fa-th-large mr-1" aria-hidden="true"></i><span class="hidden md:inline">My topics</span>
+                </a>
+                {% if session.get('locked') %}
+                    <a href="{{ url_for('accounts.unlock') }}" class="text-sm font-medium" style="color: var(--text-secondary);" id="nav-exit-student-mode">Exit student mode</a>
+                {% else %}
+                    <a href="/logout" class="text-sm" style="color: var(--text-secondary);" id="nav-logout">Sign out</a>
                 {% endif %}
-                <a href="/signup" class="text-sm hover:opacity-80 transition-opacity font-medium" style="color: var(--indigo);" id="nav-save-progress">
-                    <i class="fas fa-user-plus mr-1"></i><span class="hidden md:inline">Save Progress</span>
-                </a>
+            {% elif session.get('user_id') %}
+                {% if session.get('user_type') in ('parent', 'teacher') %}
+                    <a href="{{ url_for('accounts.students') }}" class="text-sm font-medium" style="color: var(--indigo);" id="nav-students">My students</a>
+                {% endif %}
+                <a href="/logout" class="text-sm" style="color: var(--text-secondary);" id="nav-logout">Sign out</a>
             {% else %}
-                <a href="/login" class="text-sm hover:opacity-80 transition-opacity font-medium" style="color: var(--text-secondary);" id="nav-signin">
-                    <i class="fas fa-sign-in-alt mr-1"></i> Sign In
+                <a href="{{ url_for('accounts.login') }}" class="text-sm hover:opacity-80 transition-opacity font-medium" style="color: var(--text-secondary);" id="nav-signin">
+                    <i class="fas fa-sign-in-alt mr-1" aria-hidden="true"></i> Sign In
                 </a>
-                <a href="/signup" class="px-4 py-2 text-xs font-bold rounded-lg text-white" id="nav-signup"
+                <a href="{{ url_for('accounts.signup') }}" class="px-4 py-2 text-xs font-bold rounded-lg text-white" id="nav-signup"
                    style="background: var(--indigo); border: 1px solid var(--indigo);">
-                    <i class="fas fa-user-plus mr-1"></i> Sign Up
+                    <i class="fas fa-user-plus mr-1" aria-hidden="true"></i> Sign Up
                 </a>
             {% endif %}
         </div>

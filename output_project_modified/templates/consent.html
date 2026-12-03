@@ -1,0 +1,71 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="max-w-xl mx-auto pt-10 pb-16">
+{% if problem == "expired" %}
+    <h1 class="text-3xl font-bold font-heading mb-3">This link has expired</h1>
+    <p style="color: var(--text-secondary);">Approval links work for 7 days. Ask the student or their teacher to send a new email.</p>
+{% elif problem == "invalid" %}
+    <h1 class="text-3xl font-bold font-heading mb-3">This link doesn't work</h1>
+    <p style="color: var(--text-secondary);">Please use the most recent email we sent, or ask for a new one.</p>
+{% elif problem == "decided" %}
+    <h1 class="text-3xl font-bold font-heading mb-3">Already answered</h1>
+    <p style="color: var(--text-secondary);">
+        {{ learner.name }}'s account has already been {{ "approved" if learner.consent_status == "approved" else "declined" }}.
+    </p>
+{% elif done == "approved" %}
+    <h1 class="text-3xl font-bold font-heading mb-3">Thank you. {{ learner.name }} can start learning.</h1>
+    <p style="color: var(--text-secondary);">You can close this page.</p>
+{% elif done == "declined" %}
+    <h1 class="text-3xl font-bold font-heading mb-3">Account not approved</h1>
+    <p style="color: var(--text-secondary);">{{ learner.name }}'s account will stay inactive. You can close this page.</p>
+{% else %}
+    <h1 class="text-3xl font-bold font-heading mb-3">Approve {{ learner.name }}'s NeuroLearn account</h1>
+    <p class="mb-6" style="color: var(--text-secondary);">
+        NeuroLearn turns study material into short lessons, games and quizzes that adapt to how each student learns.
+        Because {{ learner.name }} is under 18, we need a parent or guardian's permission first.
+    </p>
+
+    <div class="glass p-6 mb-6">
+        <h2 class="text-lg font-bold mb-2">What we store about {{ learner.name }}</h2>
+        <ul class="list-disc pl-5 space-y-1" style="color: var(--text-secondary);">
+            <li>Name, date of birth, and your email address.</li>
+            <li>The study material they upload and their lesson, game and quiz progress.</li>
+            <li>Learning needs entered by a parent or teacher, used only to adapt the lessons.</li>
+            <li>Only if you allow it below: mood readings from the webcam (such as "focused" or "tired").
+                The video is analysed on the device and is never sent or saved.</li>
+        </ul>
+        {% if support_email %}
+        <p class="mt-3" style="color: var(--text-secondary);">
+            To see or delete this information at any time, email <a class="underline" href="mailto:{{ support_email }}">{{ support_email }}</a>.
+        </p>
+        {% endif %}
+    </div>
+
+    {% if error %}<div class="form-errors" role="alert">{{ error }}</div>{% endif %}
+
+    <form method="POST" class="glass p-6">
+        <div class="field">
+            <label class="field-label" for="guardian_name">Your full name</label>
+            <input class="field-input" type="text" id="guardian_name" name="guardian_name" maxlength="100" autocomplete="name">
+        </div>
+        <div class="field">
+            <label class="field-check">
+                <input type="checkbox" name="confirm_guardian" value="yes">
+                <span>I am {{ learner.name }}'s parent or legal guardian, and I am 18 or older.</span>
+            </label>
+        </div>
+        <div class="field">
+            <label class="field-check">
+                <input type="checkbox" name="allow_camera" value="yes">
+                <span>Optional: allow webcam mood detection, so lessons can switch to a calmer or comic-style view
+                      when {{ learner.name }} seems stressed or bored.</span>
+            </label>
+        </div>
+        <div class="flex flex-col sm:flex-row gap-3">
+            <button type="submit" name="decision" value="approve" class="btn-primary flex-1 py-3">Approve account</button>
+            <button type="submit" name="decision" value="decline" class="btn-secondary flex-1 py-3">Don't approve</button>
+        </div>
+    </form>
+{% endif %}
+</div>
+{% endblock %}

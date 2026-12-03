@@ -1,0 +1,38 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="max-w-sm mx-auto pt-10 pb-16">
+    {% if mode == "set" %}
+        <h1 class="text-3xl font-bold font-heading mb-2">Set your PIN</h1>
+        <p class="mb-8" style="color: var(--text-secondary);">
+            Students can't leave student mode without this PIN, so they can't open your screens or other students' work.
+        </p>
+    {% else %}
+        <h1 class="text-3xl font-bold font-heading mb-2">Exit student mode</h1>
+        <p class="mb-8" style="color: var(--text-secondary);">A teacher or parent needs to enter their PIN.</p>
+    {% endif %}
+
+    {% if error %}<div class="form-errors" role="alert">{{ error }}</div>{% endif %}
+
+    <form method="POST" action="{{ url_for('accounts.set_pin') if mode == 'set' else url_for('accounts.unlock') }}" class="glass p-6">
+        {% if learner_id %}<input type="hidden" name="learner_id" value="{{ learner_id }}">{% endif %}
+        <div class="field">
+            <label class="field-label" for="pin">{{ "New PIN (4 to 6 digits)" if mode == "set" else "PIN" }}</label>
+            <input class="field-input text-2xl tracking-widest" type="password" id="pin" name="pin" required
+                   inputmode="numeric" pattern="[0-9]{4,6}" maxlength="6" autocomplete="off" autofocus>
+        </div>
+        {% if mode == "set" %}
+        <div class="field">
+            <label class="field-label" for="confirm_pin">Type the PIN again</label>
+            <input class="field-input text-2xl tracking-widest" type="password" id="confirm_pin" name="confirm_pin" required
+                   inputmode="numeric" pattern="[0-9]{4,6}" maxlength="6" autocomplete="off">
+        </div>
+        {% endif %}
+        <button type="submit" class="btn-primary w-full py-3 mt-2">{{ "Save PIN" if mode == "set" else "Unlock" }}</button>
+    </form>
+
+    <p class="text-center mt-6">
+        {% if mode == "set" %}<a class="underline" href="{{ url_for('accounts.students') }}">Back to my students</a>
+        {% else %}<a class="underline" href="{{ url_for('dashboard') }}">Back to learning</a>{% endif %}
+    </p>
+</div>
+{% endblock %}

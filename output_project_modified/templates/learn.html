@@ -778,6 +778,7 @@
 <!-- Pass Chapter Data to JS -->
 <script>
     window.chapterData = {{ chapter|tojson }};
+    window.cameraAllowed = {{ session.get('camera_allowed', False)|tojson }};
     window.cognitiveStyle = "{{ style }}";
     window.userVoice = "{{ user_voice }}";
     window.topicId = {{ topic_id }};

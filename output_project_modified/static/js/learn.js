@@ -59,7 +59,8 @@ class NeuroLearnLearnManager {
             this.loadAudio();
             
             // === INITIALIZE ADAPTIVE MODULES ===
-            this.initEmotionDetector();
+            // The webcam only runs when a parent allowed it for this student.
+            if (window.cameraAllowed) this.initEmotionDetector();
             this.initModeRenderers();
             this.setupModeEvents();
             

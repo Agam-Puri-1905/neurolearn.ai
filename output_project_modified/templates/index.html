@@ -22,11 +22,11 @@
         </p>
     </div>
 
-    {% if session.get('user_id') %}
-        <!-- LOGGED IN: Show upload section directly -->
+    {% if session.get('learner_id') %}
+        <!-- STUDENT: upload study material -->
         <div class="mb-8">
             <p class="text-[#9B96B0] text-sm mb-6">
-                Welcome back, <span class="text-white font-semibold">{{ session.get('display_name', session.get('student_name', 'Learner')) }}</span>! 
+                Welcome back, <span class="font-semibold">{{ session.get('student_name') }}</span>! 
                 Upload new study material or <a href="/dashboard" class="text-teal hover:text-white underline transition-colors">return to your Dashboard</a>.
             </p>
         </div>
@@ -71,13 +71,25 @@
                         <button onclick="submitText()" class="btn-primary">Analyze Text →</button>
                     </div>
                 </div>
+                <p id="upload-error" class="form-errors mt-6 hidden" role="alert"></p>
             </div>
+        </div>
+
+    {% elif session.get('user_id') %}
+        <div class="glass p-8 mb-8">
+            {% if session.get('user_type') in ('parent', 'teacher') %}
+                <p class="mb-4">Choose a student to start a learning session.</p>
+                <a href="{{ url_for('accounts.students') }}" class="btn-primary px-8 py-3">Go to my students</a>
+            {% else %}
+                <p class="mb-4">Your account is waiting for a parent to approve it.</p>
+                <a href="{{ url_for('accounts.consent_waiting') }}" class="btn-primary px-8 py-3">Check status</a>
+            {% endif %}
         </div>
 
     {% else %}
         <!-- NOT LOGGED IN: Show role selection cards -->
-        <div id="user-selection" class="grid md:grid-cols-2 gap-6 mb-8">
-            <a href="/signup?role=child" class="type-card glass p-8 text-left group transition-all duration-300 block no-underline relative overflow-hidden" id="card-student">
+        <div id="user-selection" class="grid md:grid-cols-3 gap-6 mb-8">
+            <a href="/signup?role=student" class="type-card glass p-8 text-left group transition-all duration-300 block no-underline relative overflow-hidden" id="card-student">
                 <div class="absolute top-0 left-0 w-full h-1 transition-all duration-300 opacity-0 group-hover:opacity-100" 
                      style="background: var(--teal);"></div>
                 <div class="text-4xl mb-5 group-hover:scale-110 transition-transform" style="color: var(--teal);"><i class="fas fa-graduation-cap"></i></div>
@@ -98,6 +110,15 @@
                     <i class="fas fa-user-plus mr-1"></i> Create Parent Account
                 </span>
             </a>
+
+            <a href="/signup?role=teacher" class="type-card glass p-8 text-left group transition-all duration-300 block no-underline relative overflow-hidden" id="card-teacher">
+                <div class="text-4xl mb-5" style="color: var(--indigo);"><i class="fas fa-chalkboard-teacher" aria-hidden="true"></i></div>
+                <h3 class="text-2xl font-bold font-heading mb-2" style="color: var(--text-primary);">I'm a Teacher</h3>
+                <p class="text-sm mb-5" style="color: var(--text-secondary);">I support students with learning needs. I'll set up a profile for each of them.</p>
+                <span class="text-xs font-bold uppercase tracking-widest" style="color: var(--indigo);">
+                    <i class="fas fa-user-plus mr-1" aria-hidden="true"></i> Create Teacher Account
+                </span>
+            </a>
         </div>
 
         <!-- Already have account -->
@@ -108,75 +129,6 @@
             </p>
         </div>
 
-        <!-- Divider -->
-        <div class="flex items-center gap-4 mb-10 max-w-md mx-auto">
-            <div class="flex-1 h-px" style="background: var(--border-glass);"></div>
-            <span class="text-[10px] font-bold uppercase tracking-widest" style="color: var(--text-muted);">Or try without account</span>
-            <div class="flex-1 h-px" style="background: var(--border-glass);"></div>
-        </div>
-
-        <!-- Guest Mode Section -->
-        <div id="guest-section" class="mb-8">
-            <button onclick="startGuestMode()" class="glass px-8 py-4 text-sm text-[#9B96B0] hover:text-white hover:border-white/20 transition-all group" id="guest-btn">
-                <i class="fas fa-user-secret mr-2 text-white/30 group-hover:text-white/60"></i>
-                Continue as Guest 
-                <span class="text-[10px] ml-2" style="color: #5E5877;">(Progress won't be saved)</span>
-            </button>
-        </div>
-
-        <!-- Guest Upload Zone -->
-        <div id="guest-upload-section" class="hidden opacity-0 translate-y-8 transition-all duration-700">
-            <div class="grid md:grid-cols-2 gap-4 mb-6 max-w-lg mx-auto">
-                <button onclick="selectGuestType('child')" class="guest-type-btn glass p-4 text-center transition-all text-sm" id="guest-type-child">
-                    <i class="fas fa-graduation-cap mr-1"></i> I'm a Student
-                </button>
-                <button onclick="selectGuestType('parent')" class="guest-type-btn glass p-4 text-center transition-all text-sm" id="guest-type-parent">
-                    <i class="fas fa-users mr-1"></i> I'm a Parent
-                </button>
-            </div>
-
-            <div class="glass p-10 md:p-12 upload-zone relative overflow-hidden" id="drop-zone">
-                <div class="absolute inset-0 bg-gradient-to-r from-transparent via-white/[0.03] to-transparent shimmer-overlay pointer-events-none"></div>
-                
-                <div id="upload-idle">
-                    <div class="w-20 h-20 mx-auto mb-6 rounded-2xl flex items-center justify-center"
-                         style="background: linear-gradient(135deg, rgba(255,179,71,0.1), rgba(255,107,107,0.1)); border: 1px solid rgba(255,179,71,0.15);">
-                        <i class="fas fa-cloud-upload-alt text-3xl" style="color: #FFB347;"></i>
-                    </div>
-                    <h3 class="text-2xl font-bold font-heading mb-2">Upload Your Source Material</h3>
-                    <p class="text-[#9B96B0] mb-8 text-sm">Drop your PDF or Textbook snippet here (.pdf, .txt)</p>
-                    <div class="flex items-center justify-center gap-4 flex-wrap">
-                        <label class="btn-primary cursor-pointer">
-                            <i class="fas fa-file-pdf mr-2"></i> Select File
-                            <input type="file" id="file-input" class="hidden" accept=".pdf,.txt">
-                        </label>
-                        <span class="text-[#5E5877] text-sm font-semibold">OR</span>
-                        <button onclick="togglePaste()" class="btn-secondary">
-                            <i class="fas fa-keyboard mr-2"></i> Paste Text
-                        </button>
-                    </div>
-                </div>
-
-                <div id="upload-success" class="hidden">
-                    <div class="text-5xl mb-4" style="color: #2ED573;"><i class="fas fa-check-circle"></i></div>
-                    <h3 id="filename-display" class="text-xl font-bold mb-2">filename.pdf</h3>
-                    <p id="word-count-display" class="text-[#9B96B0] mb-6 italic text-sm">~1,250 words detected</p>
-                    <button onclick="submitUpload()" class="btn-primary px-12 py-4 text-xl">
-                        Begin Your Journey →
-                    </button>
-                </div>
-
-                <div id="paste-input-section" class="hidden mt-8">
-                    <textarea id="text-input" class="w-full h-48 p-4 rounded-xl outline-none mb-4 text-white placeholder-white/30 resize-none"
-                              style="background: rgba(255,255,255,0.04); border: 1px solid rgba(255,255,255,0.08);"
-                              placeholder="Paste your educational content here..."></textarea>
-                    <div class="flex justify-between">
-                        <button onclick="togglePaste()" class="text-[#5E5877] text-sm hover:text-white transition-colors">← Upload File instead</button>
-                        <button onclick="submitText()" class="btn-primary">Analyze Text →</button>
-                    </div>
-                </div>
-            </div>
-        </div>
     {% endif %}
 
     <!-- Features Strip -->
@@ -220,28 +172,15 @@
         border-color: var(--border-glass) !important;
         box-shadow: var(--shadow-md);
     }
-    .guest-type-btn.active {
-        border-color: var(--indigo);
-        box-shadow: var(--shadow-md);
-        background: var(--indigo-glow);
-        color: var(--text-primary);
-    }
-    .guest-type-btn.active#guest-type-child {
-        border-color: var(--teal);
-        background: var(--teal-glow);
-    }
 </style>
 
 {% endblock %}
 
 {% block scripts %}
 <script>
-    let selectedUserType = {% if session.get('user_type') %}'{{ session.get("user_type") }}'{% else %}null{% endif %};
     let uploadedFile = null;
 
-    {% if session.get('user_id') %}
-    selectedUserType = '{{ session.get("user_type", "child") }}';
-    
+    {% if session.get('learner_id') %}
     const dropZone = document.getElementById('drop-zone');
     const fileInput = document.getElementById('file-input');
 
@@ -253,40 +192,6 @@
         handleFiles(e.dataTransfer.files);
     };
     fileInput.onchange = (e) => handleFiles(e.target.files);
-
-    {% else %}
-    function startGuestMode() {
-        document.getElementById('guest-btn').classList.add('hidden');
-        const guestSection = document.getElementById('guest-upload-section');
-        guestSection.classList.remove('hidden');
-        setTimeout(() => {
-            guestSection.classList.remove('opacity-0', 'translate-y-8');
-        }, 50);
-        window.scrollBy({ top: 200, behavior: 'smooth' });
-    }
-
-    function selectGuestType(type) {
-        selectedUserType = type;
-        document.querySelectorAll('.guest-type-btn').forEach(b => b.classList.remove('active'));
-        document.getElementById(`guest-type-${type}`).classList.add('active');
-    }
-
-    document.addEventListener('DOMContentLoaded', function() {
-        const dropZone = document.getElementById('drop-zone');
-        const fileInput = document.getElementById('file-input');
-        if (dropZone) {
-            dropZone.ondragover = (e) => { e.preventDefault(); dropZone.classList.add('active'); };
-            dropZone.ondragleave = () => dropZone.classList.remove('active');
-            dropZone.ondrop = (e) => {
-                e.preventDefault();
-                dropZone.classList.remove('active');
-                handleFiles(e.dataTransfer.files);
-            };
-        }
-        if (fileInput) {
-            fileInput.onchange = (e) => handleFiles(e.target.files);
-        }
-    });
     {% endif %}
 
     function handleFiles(files) {
@@ -306,39 +211,38 @@
         document.getElementById('paste-input-section').classList.toggle('hidden');
     }
 
-    async function submitUpload() {
-        if (!uploadedFile) return;
-        if (!selectedUserType) {
-            alert('Please select whether you are a Student or Parent first.');
-            return;
+    async function sendUpload(formData) {
+        const errorBox = document.getElementById('upload-error');
+        errorBox.classList.add('hidden');
+        try {
+            const response = await fetch('/upload', { method: 'POST', body: formData });
+            const result = await response.json();
+            if (result.redirect) {
+                window.location.href = result.redirect;
+                return;
+            }
+            errorBox.textContent = result.error || 'Something went wrong. Please try again.';
+        } catch (error) {
+            errorBox.textContent = 'We could not reach the server. Check your internet connection and try again.';
         }
-        
-        const formData = new FormData();
-        formData.append('file', uploadedFile);
-        formData.append('user_type', selectedUserType);
-        formData.append('content_type', 'file');
-
-        const response = await fetch('/upload', { method: 'POST', body: formData });
-        const result = await response.json();
-        if (result.redirect) window.location.href = result.redirect;
+        errorBox.classList.remove('hidden');
     }
 
-    async function submitText() {
-        const text = document.getElementById('text-input').value;
-        if (!text) return;
-        if (!selectedUserType) {
-            alert('Please select whether you are a Student or Parent first.');
-            return;
-        }
+    function submitUpload() {
+        if (!uploadedFile) return;
+        const formData = new FormData();
+        formData.append('file', uploadedFile);
+        formData.append('content_type', 'file');
+        sendUpload(formData);
+    }
 
+    function submitText() {
+        const text = document.getElementById('text-input').value.trim();
+        if (!text) return;
         const formData = new FormData();
         formData.append('text_input', text);
-        formData.append('user_type', selectedUserType);
         formData.append('content_type', 'text');
-
-        const response = await fetch('/upload', { method: 'POST', body: formData });
-        const result = await response.json();
-        if (result.redirect) window.location.href = result.redirect;
+        sendUpload(formData);
     }
 
 </script>

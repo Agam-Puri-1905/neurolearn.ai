@@ -1,156 +1,95 @@
 {% extends "base.html" %}
+{% set titles = {"student": "Create your student account", "parent": "Create a parent account", "teacher": "Create a teacher account"} %}
 {% block content %}
-<div class="max-w-md mx-auto pt-12 md:pt-16 animate-slide-up">
-    <!-- Header -->
-    <div class="text-center mb-10">
-        <div class="w-20 h-20 mx-auto mb-6 rounded-2xl flex items-center justify-center shadow-lg"
-             style="{% if role == 'parent' %}background: linear-gradient(135deg, #FF6B6B, #FFB347); box-shadow: 0 0 40px rgba(255,107,107,0.2);{% else %}background: linear-gradient(135deg, #4ECDC4, #6C63FF); box-shadow: 0 0 40px rgba(78,205,196,0.2);{% endif %}">
-            {% if role == 'parent' %}
-                <i class="fas fa-users text-3xl text-white"></i>
-            {% else %}
-                <i class="fas fa-user-graduate text-3xl text-white"></i>
-            {% endif %}
-        </div>
-        <h1 class="text-3xl font-bold font-heading mb-2">
-            {% if role == 'parent' %}Create Parent Account{% else %}Create Student Account{% endif %}
-        </h1>
-        <p class="text-[#9B96B0] text-sm">
-            {% if role == 'parent' %}Set up your account to manage your child's learning journey{% else %}Join NeuroLearn AI and save your learning progress{% endif %}
-        </p>
-    </div>
+<div class="max-w-md mx-auto pt-10 pb-16">
+    <h1 class="text-3xl font-bold font-heading mb-2">{{ titles[role] }}</h1>
+    <p class="mb-8" style="color: var(--text-secondary);">
+        {% if role == "student" %}Learn at your own pace with lessons that adapt to you.
+        {% else %}Add your {{ "students" if role == "teacher" else "child" }}, set up how they learn best, then hand over the device.{% endif %}
+    </p>
 
-    <!-- Error Messages -->
-    {% if errors %}
-    <div class="glass p-4 mb-6 rounded-xl" style="border-color: rgba(255,71,87,0.2); background: rgba(255,71,87,0.06);">
-        {% for error in errors %}
-        <p class="text-sm flex items-center gap-2 {% if not loop.last %}mb-1{% endif %}" style="color: #FF4757;">
-            <i class="fas fa-exclamation-circle text-xs"></i> {{ error }}
-        </p>
-        {% endfor %}
-    </div>
-    {% endif %}
+    {% include "_form_errors.html" %}
 
-    <!-- Signup Form -->
-    <form method="POST" action="/signup?role={{ role }}" class="glass p-8 space-y-6 relative overflow-hidden">
-        <div class="absolute top-0 left-0 w-full h-1" style="background: linear-gradient(90deg, {% if role == 'parent' %}#FF6B6B, #FFB347, #6C63FF{% else %}#4ECDC4, #6C63FF, #FFB347{% endif %});"></div>
-        
-        <input type="hidden" name="user_type" value="{{ role }}">
+    <form method="POST" action="{{ url_for('accounts.signup') }}" class="glass p-6 md:p-8" novalidate>
+        <input type="hidden" name="role" value="{{ role }}">
 
-        <div class="space-y-2">
-            <label class="text-xs font-bold uppercase tracking-widest text-[#9B96B0]" for="signup-display-name">
-                {% if role == 'parent' %}Your Name{% else %}Display Name{% endif %}
-            </label>
-            <input type="text" name="display_name" id="signup-display-name" value="{{ display_name }}"
-                   class="w-full rounded-xl px-4 py-3 outline-none transition-colors text-white placeholder-white/30"
-                   style="background: rgba(255,255,255,0.04); border: 1px solid rgba(255,255,255,0.08);"
-                   onfocus="this.style.borderColor='#6C63FF'" onblur="this.style.borderColor='rgba(255,255,255,0.08)'"
-                   placeholder="{% if role == 'parent' %}Enter your name{% else %}How should we call you?{% endif %}">
+        <div class="field">
+            <label class="field-label" for="display_name">{{ "Your name" if role != "student" else "What should we call you?" }}</label>
+            <input class="field-input" type="text" id="display_name" name="display_name" maxlength="60"
+                   value="{{ form.get('display_name', '') }}" autocomplete="name">
         </div>
 
-        <div class="space-y-2">
-            <label class="text-xs font-bold uppercase tracking-widest text-[#9B96B0]" for="signup-username">Username <span style="color: #FF4757;">*</span></label>
-            <input type="text" name="username" id="signup-username" value="{{ username }}" required minlength="3"
-                   class="w-full rounded-xl px-4 py-3 outline-none transition-colors text-white placeholder-white/30"
-                   style="background: rgba(255,255,255,0.04); border: 1px solid rgba(255,255,255,0.08);"
-                   onfocus="this.style.borderColor='#6C63FF'" onblur="this.style.borderColor='rgba(255,255,255,0.08)'"
-                   placeholder="Choose a unique username">
+        <div class="field">
+            <label class="field-label" for="username">Username</label>
+            <input class="field-input" type="text" id="username" name="username" required minlength="3" maxlength="30"
+                   value="{{ form.get('username', '') }}" autocomplete="username" aria-describedby="username-hint">
+            <p class="field-hint" id="username-hint">3 to 30 letters, numbers, dots, dashes or underscores.</p>
         </div>
 
-        <div class="space-y-2">
-            <label class="text-xs font-bold uppercase tracking-widest text-[#9B96B0]" for="signup-email">Email <span style="color: #FF4757;">*</span></label>
-            <input type="email" name="email" id="signup-email" value="{{ email }}" required
-                   class="w-full rounded-xl px-4 py-3 outline-none transition-colors text-white placeholder-white/30"
-                   style="background: rgba(255,255,255,0.04); border: 1px solid rgba(255,255,255,0.08);"
-                   onfocus="this.style.borderColor='#6C63FF'" onblur="this.style.borderColor='rgba(255,255,255,0.08)'"
-                   placeholder="you@example.com">
+        <div class="field">
+            <label class="field-label" for="email">Email</label>
+            <input class="field-input" type="email" id="email" name="email" required
+                   value="{{ form.get('email', '') }}" autocomplete="email">
         </div>
 
-        <div class="space-y-2">
-            <label class="text-xs font-bold uppercase tracking-widest text-[#9B96B0]" for="signup-age">
-                {% if role == 'parent' %}Child's Age Range{% else %}Your Age{% endif %} <span style="color: #FF4757;">*</span>
-            </label>
-            <select name="age_range" id="signup-age" required
-                    class="w-full rounded-xl px-4 py-3 outline-none transition-colors text-white"
-                    style="background: rgba(255,255,255,0.04); border: 1px solid rgba(255,255,255,0.08);">
-                <option value="5-7" style="background: #110e1c; color: white;">5 to 7 Years</option>
-                <option value="8-10" style="background: #110e1c; color: white;">8 to 10 Years</option>
-                <option value="11-13" style="background: #110e1c; color: white;" selected>11 to 13 Years</option>
-                <option value="14-16" style="background: #110e1c; color: white;">14 to 16 Years</option>
-                <option value="17+" style="background: #110e1c; color: white;">17+ Years</option>
-            </select>
+        <div class="field">
+            <label class="field-label" for="date_of_birth">Date of birth</label>
+            <input class="field-input" type="date" id="date_of_birth" name="date_of_birth" required
+                   value="{{ form.get('date_of_birth', '') }}" max="{{ today }}">
         </div>
 
-        <div class="space-y-2">
-            <label class="text-xs font-bold uppercase tracking-widest text-[#9B96B0]" for="signup-password">Password <span style="color: #FF4757;">*</span></label>
-            <div class="relative">
-                <input type="password" name="password" id="signup-password" required minlength="6"
-                       class="w-full rounded-xl px-4 py-3 outline-none transition-colors text-white placeholder-white/30 pr-12"
-                       style="background: rgba(255,255,255,0.04); border: 1px solid rgba(255,255,255,0.08);"
-                       onfocus="this.style.borderColor='#6C63FF'" onblur="this.style.borderColor='rgba(255,255,255,0.08)'"
-                       placeholder="Min 6 characters">
-                <button type="button" onclick="togglePassword('signup-password', this)" class="absolute right-4 top-1/2 -translate-y-1/2 text-white/40 hover:text-white transition-colors">
-                    <i class="fas fa-eye"></i>
-                </button>
-            </div>
+        {% if role == "student" %}
+        <div class="field" id="parent-email-field" {% if not form.get('parent_email') %}hidden{% endif %}>
+            <label class="field-label" for="parent_email">Parent or guardian's email</label>
+            <input class="field-input" type="email" id="parent_email" name="parent_email"
+                   value="{{ form.get('parent_email', '') }}" aria-describedby="parent-email-hint">
+            <p class="field-hint" id="parent-email-hint">
+                You're under 18, so we'll email your parent to approve your account before you start.
+            </p>
+        </div>
+        {% endif %}
+
+        <div class="field">
+            <label class="field-label" for="password">Password</label>
+            <input class="field-input" type="password" id="password" name="password" required minlength="8"
+                   autocomplete="new-password" aria-describedby="password-hint">
+            <p class="field-hint" id="password-hint">At least 8 characters.</p>
         </div>
 
-        <div class="space-y-2">
-            <label class="text-xs font-bold uppercase tracking-widest text-[#9B96B0]" for="signup-confirm">Confirm Password <span style="color: #FF4757;">*</span></label>
-            <input type="password" name="confirm_password" id="signup-confirm" required
-                   class="w-full rounded-xl px-4 py-3 outline-none transition-colors text-white placeholder-white/30"
-                   style="background: rgba(255,255,255,0.04); border: 1px solid rgba(255,255,255,0.08);"
-                   onfocus="this.style.borderColor='#6C63FF'" onblur="this.style.borderColor='rgba(255,255,255,0.08)'"
-                   placeholder="Re-enter your password">
+        <div class="field">
+            <label class="field-label" for="confirm_password">Type the password again</label>
+            <input class="field-input" type="password" id="confirm_password" name="confirm_password" required
+                   autocomplete="new-password">
         </div>
 
-        <button type="submit" id="signup-submit-btn" class="btn-primary w-full py-4 text-lg mt-4">
-            {% if role == 'parent' %}
-                <i class="fas fa-users mr-2"></i> Create Parent Account
-            {% else %}
-                <i class="fas fa-rocket mr-2"></i> Create Student Account
-            {% endif %}
-        </button>
+        <button type="submit" class="btn-primary w-full py-3 mt-2">Create account</button>
     </form>
 
-    <div class="text-center mt-6">
-        {% if role == 'parent' %}
-            <p class="text-[#9B96B0] text-sm">Are you a student? 
-                <a href="/signup?role=child" class="font-semibold hover:text-white transition-colors" style="color: #4ECDC4;">Sign up as Student →</a>
-            </p>
-        {% else %}
-            <p class="text-[#9B96B0] text-sm">Setting up for your child? 
-                <a href="/signup?role=parent" class="font-semibold hover:text-white transition-colors" style="color: #FF6B6B;">Sign up as Parent →</a>
-            </p>
-        {% endif %}
-    </div>
-
-    <div class="text-center mt-4 mb-16">
-        <p class="text-[#9B96B0] text-sm">Already have an account?
-            <a href="/login" class="font-semibold hover:text-white transition-colors" style="color: #4ECDC4;"> Sign In →</a>
-        </p>
-    </div>
+    <p class="text-center mt-6" style="color: var(--text-secondary);">
+        Already have an account? <a href="{{ url_for('accounts.login') }}" class="font-semibold underline">Sign in</a>
+    </p>
+    <p class="text-center mt-2 text-sm" style="color: var(--text-secondary);">
+        {% if role != "student" %}<a class="underline" href="{{ url_for('accounts.signup', role='student') }}">I'm a student</a> ·{% endif %}
+        {% if role != "parent" %}<a class="underline" href="{{ url_for('accounts.signup', role='parent') }}">I'm a parent</a>{% endif %}
+        {% if role != "teacher" %}{% if role != "parent" %} · {% endif %}<a class="underline" href="{{ url_for('accounts.signup', role='teacher') }}">I'm a teacher</a>{% endif %}
+    </p>
 </div>
-
-<style>
-    input:-webkit-autofill {
-        -webkit-box-shadow: 0 0 0 30px #110e1c inset !important;
-        -webkit-text-fill-color: #EEEDF5 !important;
-    }
-</style>
 {% endblock %}
 
 {% block scripts %}
+{% if role == "student" %}
 <script>
-    function togglePassword(inputId, btn) {
-        const input = document.getElementById(inputId);
-        const icon = btn.querySelector('i');
-        if (input.type === 'password') {
-            input.type = 'text';
-            icon.classList.replace('fa-eye', 'fa-eye-slash');
-        } else {
-            input.type = 'password';
-            icon.classList.replace('fa-eye-slash', 'fa-eye');
-        }
+    // Show the parent email field only for under-18s. The server checks this again.
+    const dobInput = document.getElementById('date_of_birth');
+    const parentField = document.getElementById('parent-email-field');
+    function updateParentField() {
+        if (!dobInput.value) return;
+        const dob = new Date(dobInput.value);
+        const adult = new Date(dob.getFullYear() + 18, dob.getMonth(), dob.getDate());
+        parentField.hidden = adult <= new Date();
     }
+    dobInput.addEventListener('change', updateParentField);
+    updateParentField();
 </script>
+{% endif %}
 {% endblock %}

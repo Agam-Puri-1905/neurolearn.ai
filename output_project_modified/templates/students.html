@@ -1,0 +1,61 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="max-w-4xl mx-auto pt-8 pb-16">
+    <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-8">
+        <div>
+            <h1 class="text-3xl font-bold font-heading">My students</h1>
+            <p style="color: var(--text-secondary);">Choose a student and press Start to hand over the device.</p>
+        </div>
+        <a href="{{ url_for('accounts.add_student') }}" class="btn-primary py-3 px-6 text-center">Add a student</a>
+    </div>
+
+    {% if learners %}
+    <ul class="grid gap-4 md:grid-cols-2">
+        {% for learner in learners %}
+        <li class="glass p-6">
+            <h2 class="text-xl font-bold mb-1">{{ learner.name }}</h2>
+            <p class="mb-1">
+                {% if learner.consent_status in can_learn %}
+                    <span class="status-ok">Ready to learn</span>
+                {% elif learner.consent_status == "pending" %}
+                    <span class="status-wait">Waiting for parent approval</span>
+                {% else %}
+                    <span class="status-no">Parent did not approve</span>
+                {% endif %}
+            </p>
+            <p class="text-sm mb-4" style="color: var(--text-secondary);">
+                Learning profile: {{ "filled in" if learner.profile_json != "{}" else "not filled in yet" }}
+                · Webcam: {{ "allowed" if learner.camera_allowed else "off" }}
+            </p>
+            <div class="flex flex-wrap gap-2">
+                {% if learner.consent_status in can_learn %}
+                <form method="POST" action="{{ url_for('accounts.start_student', learner_id=learner.id) }}">
+                    <button type="submit" class="btn-primary py-2 px-5">Start learning as {{ learner.name }}</button>
+                </form>
+                {% elif learner.consent_status == "pending" %}
+                <form method="POST" action="{{ url_for('accounts.resend_consent', learner_id=learner.id) }}">
+                    <button type="submit" class="btn-secondary py-2 px-5">Resend parent email</button>
+                </form>
+                {% endif %}
+                <a href="{{ url_for('parent_form', learner_id=learner.id) }}" class="btn-secondary py-2 px-5">
+                    {{ "Redo" if learner.profile_json != "{}" else "Fill in" }} learning profile
+                </a>
+            </div>
+        </li>
+        {% endfor %}
+    </ul>
+    {% else %}
+    <div class="glass p-10 text-center">
+        <h2 class="text-xl font-bold mb-2">No students yet</h2>
+        <p class="mb-6" style="color: var(--text-secondary);">
+            Add a student, tell us how they learn best, and NeuroLearn will shape every lesson around them.
+        </p>
+        <a href="{{ url_for('accounts.add_student') }}" class="btn-primary py-3 px-6">Add your first student</a>
+    </div>
+    {% endif %}
+
+    <p class="mt-8 text-sm" style="color: var(--text-secondary);">
+        Student mode is protected by your PIN. <a class="underline" href="{{ url_for('accounts.set_pin') }}">Change PIN</a>
+    </p>
+</div>
+{% endblock %}
