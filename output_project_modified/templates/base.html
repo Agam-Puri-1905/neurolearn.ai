@@ -104,6 +104,9 @@
                 {% if session.get('user_type') in ('parent', 'teacher') %}
                     <a href="{{ url_for('accounts.students') }}" class="text-sm font-medium" style="color: var(--indigo);" id="nav-students">My students</a>
                 {% endif %}
+                {% if session.get('is_reviewer') %}
+                    <a href="{{ url_for('library.review_list') }}" class="text-sm font-medium" style="color: var(--indigo);" id="nav-review">Review lessons</a>
+                {% endif %}
                 <a href="/logout" class="text-sm" style="color: var(--text-secondary);" id="nav-logout">Sign out</a>
             {% else %}
                 <a href="{{ url_for('accounts.login') }}" class="text-sm hover:opacity-80 transition-opacity font-medium" style="color: var(--text-secondary);" id="nav-signin">

@@ -5,6 +5,7 @@ PRAGMA user_version records how many have been applied.
 
     python db.py migrate            apply all pending migrations
     python db.py rollback <number>  undo migrations until user_version == number
+    python db.py reviewer <username> on|off   let a teacher/parent account review ready-made lessons
 """
 import os
 import sqlite3
@@ -133,10 +134,43 @@ CREATE TABLE reports (
 """
 REPORTS_DOWN = "DROP TABLE reports;"
 
+# Ready-made lessons: a CBSE chapter list, and per chapter up to three lesson versions that the
+# team reviews before any student sees them. Reviewers are flagged from the terminal only.
+LIBRARY_UP = """
+ALTER TABLE users ADD COLUMN is_reviewer INTEGER NOT NULL DEFAULT 0;
+CREATE TABLE library_chapters (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    class_level INTEGER NOT NULL CHECK (class_level BETWEEN 6 AND 10),
+    subject TEXT NOT NULL,
+    chapter_no INTEGER NOT NULL,
+    title TEXT NOT NULL,
+    learning_outcomes TEXT NOT NULL DEFAULT '',
+    UNIQUE (class_level, subject, chapter_no)
+);
+CREATE TABLE library_lessons (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    chapter_id INTEGER NOT NULL REFERENCES library_chapters(id),
+    version TEXT NOT NULL CHECK (version IN ('standard', 'simplified', 'calm')),
+    data_json TEXT NOT NULL,
+    status TEXT NOT NULL DEFAULT 'draft' CHECK (status IN ('draft', 'approved', 'rejected')),
+    review_note TEXT,
+    reviewed_by INTEGER REFERENCES users(id),
+    reviewed_at TIMESTAMP,
+    updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    UNIQUE (chapter_id, version)
+);
+"""
+LIBRARY_DOWN = """
+DROP TABLE library_lessons;
+DROP TABLE library_chapters;
+ALTER TABLE users DROP COLUMN is_reviewer;
+"""
+
 MIGRATIONS = [
     (ACCOUNTS_UP, ACCOUNTS_DOWN),
     (LESSONS_UP, LESSONS_DOWN),
     (REPORTS_UP, REPORTS_DOWN),
+    (LIBRARY_UP, LIBRARY_DOWN),
 ]
 
 
@@ -171,6 +205,16 @@ def rollback(target):
     db.close()
 
 
+def set_reviewer(username, allowed):
+    """Returns False if there is no teacher or parent account with that username."""
+    db = get_db()
+    changed = db.execute("UPDATE users SET is_reviewer = ? WHERE username = ? AND user_type IN ('teacher', 'parent')",
+                         (1 if allowed else 0, username)).rowcount
+    db.commit()
+    db.close()
+    return bool(changed)
+
+
 if __name__ == "__main__":
     from dotenv import load_dotenv
 
@@ -179,6 +223,10 @@ if __name__ == "__main__":
         migrate()
     elif sys.argv[1:2] == ["rollback"] and len(sys.argv) == 3:
         rollback(int(sys.argv[2]))
+    elif sys.argv[1:2] == ["reviewer"] and len(sys.argv) == 4 and sys.argv[3] in ("on", "off"):
+        if not set_reviewer(sys.argv[2], sys.argv[3] == "on"):
+            sys.exit("No teacher or parent account with that username.")
+        print("Reviewer access", sys.argv[3])
     else:
-        sys.exit("Usage: python db.py migrate | python db.py rollback <number>")
+        sys.exit("Usage: python db.py migrate | rollback <number> | reviewer <username> on|off")
     print("Database is at version", _version(get_db()))

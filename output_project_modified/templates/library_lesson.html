@@ -1,0 +1,96 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="max-w-4xl mx-auto pt-8 pb-16">
+    <p class="mb-2"><a class="underline" href="{{ url_for('library.review_list', **{'class': row.class_level, 'subject': row.subject}) }}">Back to Class {{ row.class_level }} {{ row.subject }}</a></p>
+    <h1 class="text-3xl font-bold font-heading mb-1">{{ row.chapter_no }}. {{ row.title }}</h1>
+    <p class="mb-2" style="color: var(--text-secondary);">Version: {{ version_label }}</p>
+    <p class="mb-6">
+        {% if row.status == "approved" %}<span class="status-ok">Approved: students can see this</span>
+        {% elif row.status == "rejected" %}<span class="status-no">Rejected: {{ row.review_note }}</span>
+        {% else %}<span class="status-wait">Draft: students can't see this yet</span>{% endif %}
+    </p>
+    {% if row.learning_outcomes %}
+    <p class="mb-6 text-sm"><span class="font-semibold">Learning outcomes:</span> {{ row.learning_outcomes }}</p>
+    {% endif %}
+
+    {% if error %}
+    <div class="form-errors" role="alert"><p>{{ error }}</p></div>
+    {% endif %}
+
+    <form method="POST">
+        <section class="glass p-6 mb-6" aria-labelledby="lesson-heading">
+            <h2 id="lesson-heading" class="text-lg font-bold mb-2">Lesson text</h2>
+            <p class="text-sm mb-3" style="color: var(--text-secondary);">Students read and hear this. Fix any wrong fact directly.</p>
+            <label class="sr-only" for="narration_script">Lesson text</label>
+            <textarea class="field-input" id="narration_script" name="narration_script" rows="18">{{ lesson.narration_script }}</textarea>
+        </section>
+
+        <section class="glass p-6 mb-6" aria-labelledby="quiz-heading">
+            <h2 id="quiz-heading" class="text-lg font-bold mb-4">Quiz</h2>
+            {% for q in lesson.quiz_questions + [{"question": "", "options": [], "correct": none, "explanation": ""}] %}
+            {% set i = loop.index0 %}
+            {% set is_new = loop.last %}
+            <fieldset class="mb-6">
+                <legend class="font-semibold mb-2">{{ "Add a question (optional)" if is_new else "Question " ~ (i + 1) }}</legend>
+                <div class="field">
+                    <label class="field-label" for="q{{ i }}_question">Question</label>
+                    <input class="field-input" id="q{{ i }}_question" name="q{{ i }}_question" value="{{ q.question }}">
+                </div>
+                {% for j in range(quiz_slots) %}
+                <div class="flex items-center gap-3 mb-2">
+                    <input type="radio" id="q{{ i }}_correct{{ j }}" name="q{{ i }}_correct" value="{{ j }}"
+                           {% if q.correct == j %}checked{% endif %} style="width: 24px; height: 24px;">
+                    <label class="sr-only" for="q{{ i }}_correct{{ j }}">Answer {{ j + 1 }} is correct</label>
+                    <label class="sr-only" for="q{{ i }}_option{{ j }}">Answer {{ j + 1 }}</label>
+                    <input class="field-input" id="q{{ i }}_option{{ j }}" name="q{{ i }}_option{{ j }}"
+                           value="{{ q.options[j] if j < q.options|length else '' }}" placeholder="Answer {{ j + 1 }}">
+                </div>
+                {% endfor %}
+                <p class="field-hint mb-2">Select the circle next to the correct answer.</p>
+                <div class="field">
+                    <label class="field-label" for="q{{ i }}_explanation">Explanation shown after answering</label>
+                    <input class="field-input" id="q{{ i }}_explanation" name="q{{ i }}_explanation" value="{{ q.explanation }}">
+                </div>
+                {% if not is_new %}
+                <label class="field-check"><input type="checkbox" name="q{{ i }}_remove" value="1"> Remove this question</label>
+                {% endif %}
+            </fieldset>
+            {% endfor %}
+        </section>
+
+        <section class="glass p-6 mb-6" aria-labelledby="game-heading">
+            <h2 id="game-heading" class="text-lg font-bold mb-2">Game: {{ lesson.game_title }}</h2>
+            <p class="text-sm mb-3" style="color: var(--text-secondary);">
+                The game can't be edited here. If an item is wrong, reject the lesson and write a new draft.
+            </p>
+            <ul class="list-disc pl-5 space-y-1 text-sm">
+                {% for item in lesson.game_items %}
+                <li>
+                    {% if item.statement %}{{ item.statement }} ({{ "true" if item.answer else "false" }})
+                    {% elif item.left %}{{ item.left }} → {{ item.right }}
+                    {% elif item.text %}{{ item.correct_position }}. {{ item.text }}
+                    {% elif item.question %}{{ item.question }} → {{ item.expected_code }}
+                    {% else %}{{ item.label }}{% endif %}
+                </li>
+                {% endfor %}
+            </ul>
+        </section>
+
+        <section class="glass p-6" aria-labelledby="decide-heading">
+            <h2 id="decide-heading" class="text-lg font-bold mb-4">Decision</h2>
+            <div class="flex flex-wrap gap-3 mb-6">
+                <button type="submit" name="action" value="approve" class="btn-primary py-3 px-6">Save and approve</button>
+                <button type="submit" name="action" value="save" class="btn-secondary py-3 px-6">Save as draft</button>
+            </div>
+            <div class="field">
+                <label class="field-label" for="review_note">If rejecting, what is wrong?</label>
+                <textarea class="field-input" id="review_note" name="review_note" rows="2" maxlength="1000"></textarea>
+            </div>
+            <button type="submit" name="action" value="reject" class="btn-secondary py-3 px-6">Reject</button>
+            {% if row.status == "approved" %}
+            <p class="text-sm mt-4" style="color: var(--text-secondary);">Saving as draft or rejecting hides this lesson from students until it is approved again.</p>
+            {% endif %}
+        </section>
+    </form>
+</div>
+{% endblock %}

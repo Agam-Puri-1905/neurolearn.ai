@@ -14,6 +14,7 @@ from dotenv import load_dotenv
 from db import get_db, migrate
 from accounts import bp as accounts_bp, learner_required, guardian_required, own_learner
 from reports import bp as reports_bp
+from library import bp as library_bp
 from utils.ai_processor import extract_text_from_pdf, generate_syllabus, process_chapter, call_llm
 from utils.tts_engine import generate_chapter_audio_stream, get_voice_for_language
 from utils.lesson_checks import LessonInvalid, clean_quiz, grade_quiz, xp_for_score
@@ -38,6 +39,7 @@ Session(app)
 migrate()
 app.register_blueprint(accounts_bp)
 app.register_blueprint(reports_bp)
+app.register_blueprint(library_bp)
 
 def _save_topic_progress():
     """Persist current session topic progress to user_topics table."""

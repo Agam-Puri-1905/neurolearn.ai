@@ -107,6 +107,7 @@ def _start_session(user):
     session.update(
         user_id=user["id"], username=user["username"],
         display_name=user["display_name"], user_type=user["user_type"],
+        is_reviewer=bool(user["is_reviewer"]),  # only shows the nav link; pages re-check the database
     )
 
 

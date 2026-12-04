@@ -1,0 +1,83 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="max-w-5xl mx-auto pt-8 pb-16">
+    <h1 class="text-3xl font-bold font-heading mb-1">Review ready-made lessons</h1>
+    <p class="mb-8" style="color: var(--text-secondary);">
+        Students only see lessons marked Approved. Check facts, answers and tone for each version.
+    </p>
+
+    <section class="glass p-6 mb-6" aria-labelledby="pick-heading">
+        <h2 id="pick-heading" class="text-lg font-bold mb-3">Class and subject</h2>
+        {% if subjects %}
+        <ul class="flex flex-wrap gap-2">
+            {% for s in subjects %}
+            <li>
+                <a class="{{ 'btn-primary' if s.class_level == class_level and s.subject == subject else 'btn-secondary' }} py-2 px-4 inline-block"
+                   href="{{ url_for('library.review_list', **{'class': s.class_level, 'subject': s.subject}) }}"
+                   {% if s.class_level == class_level and s.subject == subject %}aria-current="page"{% endif %}>
+                    Class {{ s.class_level }} {{ s.subject }}
+                </a>
+            </li>
+            {% endfor %}
+        </ul>
+        {% else %}
+        <p style="color: var(--text-secondary);">No chapters yet. Upload the chapter list below.</p>
+        {% endif %}
+    </section>
+
+    {% if chapters %}
+    <section class="glass p-6 mb-6" aria-labelledby="chapters-heading">
+        <h2 id="chapters-heading" class="text-lg font-bold mb-4">Class {{ class_level }} {{ subject }}</h2>
+        <p class="text-sm mb-4" style="color: var(--text-secondary);">
+            Writing a draft takes about a minute. For a whole subject, use the terminal command in the README.
+        </p>
+        <ol class="space-y-4">
+            {% for chapter in chapters %}
+            <li class="pb-4" style="border-bottom: 1px solid var(--border-color, rgba(128,128,128,0.2));">
+                <p class="font-semibold mb-2">{{ chapter.chapter_no }}. {{ chapter.title }}</p>
+                <ul class="grid gap-2 md:grid-cols-3">
+                    {% for version in versions %}
+                    {% set lesson = lessons.get((chapter.id, version)) %}
+                    <li class="text-sm">
+                        <p class="font-medium">{{ version_labels[version].split(' (')[0] }}</p>
+                        {% if lesson %}
+                            <p class="mb-1">
+                                {% if lesson.status == "approved" %}<span class="status-ok">Approved</span>
+                                {% elif lesson.status == "rejected" %}<span class="status-no">Rejected</span>
+                                {% else %}<span class="status-wait">Draft: needs review</span>{% endif %}
+                            </p>
+                            <a class="underline" href="{{ url_for('library.review_lesson', lesson_id=lesson.id) }}">Review</a>
+                        {% else %}
+                            <p class="mb-1" style="color: var(--text-secondary);">Not written yet</p>
+                        {% endif %}
+                        <form method="POST" action="{{ url_for('library.make_draft', chapter_id=chapter.id, version=version) }}"
+                              {% if lesson %}onsubmit="return confirm('Replace this lesson with a new AI draft?');"{% endif %}>
+                            <button type="submit" class="underline">{{ "Write a new draft" if lesson else "Write draft" }}</button>
+                        </form>
+                    </li>
+                    {% endfor %}
+                </ul>
+            </li>
+            {% endfor %}
+        </ol>
+    </section>
+    {% endif %}
+
+    <section class="glass p-6" aria-labelledby="upload-heading">
+        <h2 id="upload-heading" class="text-lg font-bold mb-2">Upload the chapter list</h2>
+        <p class="text-sm mb-4" style="color: var(--text-secondary);">
+            Use the official CBSE syllabus. A CSV file with this first line:
+            <code>class,subject,chapter,title,learning_outcomes</code>.
+            Separate learning outcomes with semicolons. Uploading a chapter again updates its title and outcomes.
+        </p>
+        {% include "_form_errors.html" %}
+        <form method="POST" enctype="multipart/form-data">
+            <div class="field">
+                <label class="field-label" for="chapters_csv">CSV file</label>
+                <input class="field-input" type="file" id="chapters_csv" name="chapters_csv" accept=".csv,text/csv" required>
+            </div>
+            <button type="submit" class="btn-primary py-3 px-6">Upload chapters</button>
+        </form>
+    </section>
+</div>
+{% endblock %}
