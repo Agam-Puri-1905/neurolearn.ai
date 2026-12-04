@@ -719,6 +719,15 @@ def game_complete():
     
     return jsonify({"status": "saved", "chapter_id": c_id, "score": score})
 
+# Any of these on the learning profile means quiz questions have no time limit.
+UNTIMED_NEEDS = ("has_adhd", "has_dyslexia", "has_dysgraphia", "has_dyscalculia", "has_autism", "has_anxiety",
+                 "slow_processing", "working_memory", "sensory_sensitive", "irlen_syndrome")
+
+
+def quiz_is_timed(profile):
+    return not any((profile or {}).get(need) for need in UNTIMED_NEEDS)
+
+
 @app.route("/quiz/<int:chapter_id>")
 @learner_required
 def quiz(chapter_id):
@@ -755,7 +764,7 @@ def quiz(chapter_id):
     if "xp_reward" not in chapter:
         chapter["xp_reward"] = 250
     
-    return render_template("quiz.html", chapter=chapter)
+    return render_template("quiz.html", chapter=chapter, timed=quiz_is_timed(session.get("learning_profile")))
 
 @app.route("/api/quiz-data/<int:chapter_id>")
 @learner_required

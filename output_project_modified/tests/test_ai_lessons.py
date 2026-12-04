@@ -219,3 +219,33 @@ def test_tutor_failure_is_explained_without_logging_the_question(client, fake_ai
     response = client.post("/api/ask-tutor", json={"question": "My phone is 98765 43210", "chapter_id": 1})
     assert response.status_code == 502 and "try again in a minute" in response.get_json()["error"]
     assert "98765" not in caplog.text
+
+
+# --- quiz timer: on for students without learning needs, off for those with them ---
+
+@pytest.mark.parametrize("profile, timed", [
+    (None, True), ({}, True), ({"has_dyslexia": False, "confidence_level": "low"}, True),
+    ({"has_adhd": True}, False), ({"has_anxiety": True}, False), ({"slow_processing": True}, False),
+    ({"sensory_sensitive": True}, False), ({"working_memory": True}, False),
+])
+def test_which_students_get_a_timer(profile, timed):
+    assert app_module.quiz_is_timed(profile) is timed
+
+
+def test_self_signed_up_student_has_a_timed_quiz(client, fake_ai, outbox):
+    signup(client, username="anna", email="anna@example.com")
+    start_topic(client)
+    page = client.get("/quiz/1").get_data(as_text=True)
+    assert "window.quizTimed = true;" in page and 'role="timer"' in page
+
+
+def test_student_with_learning_needs_has_no_timer(client, fake_ai, outbox):
+    from helpers import dob_for_age, learner_row
+    signup(client, role="parent", age=40, username="asha", email="asha@example.com")
+    client.post("/students/new", data={"name": "Kabir", "date_of_birth": dob_for_age(9), "confirm_guardian": "yes"})
+    kabir = learner_row(name="Kabir")
+    client.post("/parent-form", data={"learner_id": kabir["id"], "needs": ["anxiety_tests"]})
+    client.post("/pin", data={"pin": "2468", "confirm_pin": "2468", "learner_id": kabir["id"]})
+    start_topic(client)
+    page = client.get("/quiz/1").get_data(as_text=True)
+    assert "window.quizTimed = false;" in page and 'role="timer"' not in page

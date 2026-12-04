@@ -62,6 +62,7 @@
             </button>
         </div>
 
+        {% if timed %}
         <!-- Timer Circle -->
         <div class="absolute bottom-8 right-10 w-12 h-12" role="timer" aria-label="Time remaining">
             <svg class="w-full h-full transform -rotate-90" aria-hidden="true">
@@ -70,11 +71,13 @@
             </svg>
             <span id="timer-text" class="absolute inset-0 flex items-center justify-center text-[10px] font-bold" aria-live="off">30s</span>
         </div>
+        {% endif %}
     </div>
 </div>
 
 <script>
     window.chapterId = "{{ chapter.chapter_id }}";
+    window.quizTimed = {{ "true" if timed else "false" }};
 </script>
 {% endblock %}
 

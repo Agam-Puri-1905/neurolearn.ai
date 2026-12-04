@@ -201,6 +201,7 @@ class NeuroLearnQuizManager {
 
     startTimer(diff) {
         if (this.timerInterval) clearInterval(this.timerInterval);
+        if (!window.quizTimed) return; // no time limit for students with learning needs
         
         diff = (diff || "medium").toLowerCase();
         this.timer = diff === 'easy' ? 30 : (diff === 'medium' ? 20 : 15);
