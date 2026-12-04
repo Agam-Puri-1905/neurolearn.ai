@@ -43,6 +43,9 @@
         <div style="display:flex;gap:0.75rem;align-items:center;flex-wrap:wrap;">
             <!-- Add this near existing action buttons - do NOT change surrounding code -->
             <a href="/study-battle" class="btn-battle">⚔️ Study Battle</a>
+            <a href="{{ url_for('library.browse') }}" class="btn-secondary px-6 py-3 text-sm" id="ready-made-btn">
+                <i class="fas fa-book mr-2" aria-hidden="true"></i> Ready-made lessons
+            </a>
             <a href="/" class="btn-primary px-8 py-3 text-sm" id="start-new-topic-btn">
                 <i class="fas fa-plus-circle mr-2"></i> Start New Topic
             </a>
@@ -117,6 +120,7 @@
         <a href="/" class="btn-primary px-12 py-4 text-lg">
             <i class="fas fa-rocket mr-2"></i> Start Your First Topic
         </a>
+        <p class="mt-6"><a class="underline" href="{{ url_for('library.browse') }}">Or choose a ready-made CBSE lesson</a></p>
     </div>
     {% endif %}
 </div>

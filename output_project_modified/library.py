@@ -12,7 +12,7 @@ from functools import wraps
 
 from flask import Blueprint, abort, flash, redirect, render_template, request, session, url_for
 
-from accounts import _deny
+from accounts import _deny, learner_required
 from db import get_db
 from utils.lesson_checks import LessonInvalid, clean_chapter
 
@@ -295,6 +295,86 @@ def review_lesson(lesson_id):
             abort(400)
     return render_template("library_lesson.html", row=row, lesson=lesson, error=error, quiz_slots=QUIZ_SLOTS,
                            version_label=VERSION_LABELS[row["version"]]), (400 if error else 200)
+
+
+# --- student pages ---
+
+def open_topic(db, topic):
+    """Put a saved topic into the session so the student can carry on with it."""
+    syllabus = json.loads(topic["syllabus_json"] or "{}")
+    session["raw_content"] = topic["raw_content"] or ""
+    session["ai_data"] = {"syllabus": syllabus,
+                          "chapters_generated": json.loads(topic["chapters_generated_json"] or "{}")}
+    session["chapter_progress"] = json.loads(topic["chapter_progress_json"] or "{}")
+    session["total_xp"] = topic["total_xp"] or 0
+    if syllabus.get("source") != "library":
+        # Uploaded topics keep the profile they were made with; ready-made ones follow the current profile.
+        session["learning_profile"] = json.loads(topic["learning_profile_json"] or "{}")
+    session["cognitive_style"] = topic["cognitive_style"] or "focus"
+    session["gender"] = topic["gender"] or "female"
+    session["emotion"] = topic["emotion"] or "okay"
+    session["active_topic_id"] = topic["id"]
+    session.modified = True
+    db.execute("UPDATE user_topics SET last_accessed = CURRENT_TIMESTAMP WHERE id = ?", (topic["id"],))
+    db.commit()
+
+
+@bp.route("/lessons")
+@learner_required
+def browse():
+    return render_template("library_browse.html", subjects=catalogue())
+
+
+def _library_topic(db, class_level, subject):
+    return db.execute("""SELECT * FROM user_topics WHERE learner_id = ?
+                         AND json_extract(syllabus_json, '$.source') = 'library'
+                         AND json_extract(syllabus_json, '$.class_level') = ?
+                         AND json_extract(syllabus_json, '$.subject') = ?""",
+                      (session["learner_id"], class_level, subject)).fetchone()
+
+
+@bp.route("/lessons/start", methods=["POST"])
+@learner_required
+def start():
+    class_level = request.form.get("class_level", type=int)
+    subject = request.form.get("subject", "")
+    chapters = approved_chapters(class_level, subject)
+    if not chapters:
+        flash("Those lessons aren't available yet. Please choose another subject.")
+        return redirect(url_for("library.browse"))
+
+    syllabus = {
+        "source": "library", "class_level": class_level, "subject": subject,
+        "topic_title": f"Class {class_level} {subject}", "subject_domain": subject,
+        "chapters": [{"id": c["chapter_no"], "title": c["title"], "subtitle": "",
+                      "key_concepts": [o.strip() for o in c["learning_outcomes"].split(";") if o.strip()][:5],
+                      "library_chapter_id": c["id"]} for c in chapters],
+    }
+    db = get_db()
+    topic = _library_topic(db, class_level, subject)
+    if topic:
+        # Same subject again: carry on, with any chapters approved since then added.
+        db.execute("UPDATE user_topics SET syllabus_json = ? WHERE id = ?", (json.dumps(syllabus), topic["id"]))
+    else:
+        db.execute("""INSERT INTO user_topics (user_id, learner_id, topic_title, subject_domain, syllabus_json,
+                      raw_content, learning_profile_json, chapter_progress_json, total_xp)
+                      VALUES (?, ?, ?, ?, ?, '', ?, '{}', 0)""",
+                   (session["user_id"], session["learner_id"], syllabus["topic_title"], subject,
+                    json.dumps(syllabus), json.dumps(session.get("learning_profile", {}))))
+    db.commit()
+    topic = _library_topic(db, class_level, subject)
+    open_topic(db, topic)
+    return redirect(url_for("chapters"))
+
+
+def lesson_for_student(chapter, profile):
+    """A copy of the approved lesson for one syllabus chapter, or None if none is approved now."""
+    row = approved_lesson(chapter.get("library_chapter_id"), profile)
+    if not row:
+        return None
+    lesson = json.loads(row["data_json"])
+    lesson["library_lesson_id"] = row["id"]
+    return lesson
 
 
 def _cli(argv):

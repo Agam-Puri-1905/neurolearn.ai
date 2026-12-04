@@ -14,7 +14,7 @@ from dotenv import load_dotenv
 from db import get_db, migrate
 from accounts import bp as accounts_bp, learner_required, guardian_required, own_learner
 from reports import bp as reports_bp
-from library import bp as library_bp
+from library import bp as library_bp, lesson_for_student, open_topic
 from utils.ai_processor import extract_text_from_pdf, generate_syllabus, process_chapter, call_llm
 from utils.tts_engine import generate_chapter_audio_stream, get_voice_for_language
 from utils.lesson_checks import LessonInvalid, clean_quiz, grade_quiz, xp_for_score
@@ -165,26 +165,7 @@ def continue_topic(topic_id):
         return jsonify({"error": "Topic not found"}), 404
 
 
-    # Restore session state from the saved topic
-    syllabus = json.loads(topic["syllabus_json"] or "{}")
-    session["raw_content"] = topic["raw_content"] or ""
-    session["ai_data"] = {
-        "syllabus": syllabus,
-        "chapters_generated": json.loads(topic["chapters_generated_json"] or "{}")
-    }
-    session["chapter_progress"] = json.loads(topic["chapter_progress_json"] or "{}")
-    session["total_xp"] = topic["total_xp"] or 0
-    session["learning_profile"] = json.loads(topic["learning_profile_json"] or "{}")
-    session["cognitive_style"] = topic["cognitive_style"] or "focus"
-    session["gender"] = topic["gender"] or "female"
-    session["emotion"] = topic["emotion"] or "okay"
-    session["active_topic_id"] = topic["id"]
-    session.modified = True
-
-    # Update last_accessed
-    db.execute("UPDATE user_topics SET last_accessed = CURRENT_TIMESTAMP WHERE id = ?", (topic_id,))
-    db.commit()
-
+    open_topic(db, topic)
     print(f"✓ [CONTINUE-TOPIC] Restored topic {topic_id}: {topic['topic_title']}")
     return jsonify({"redirect": url_for("chapters")})
 
@@ -485,6 +466,14 @@ def generate_chapter(chapter_id):
             print(f"✗ [GENERATE-CHAPTER] Chapter {chapter_id} not found in syllabus")
             return jsonify({"error": f"Chapter {chapter_id} not found in syllabus"}), 404
         
+        if syllabus.get("source") == "library":
+            # Ready-made lesson: copy the reviewed version that suits this student. No AI call.
+            full_chapter = lesson_for_student(target_chapter, session.get("learning_profile"))
+            if not full_chapter:
+                return jsonify({"error": "This lesson isn't ready yet. Please choose another chapter."}), 404
+        else:
+            full_chapter = None
+
         # Get learning context from session
         cognitive_style = session.get("cognitive_style", "focus")
         gender = session.get("gender", "female")
@@ -511,7 +500,8 @@ def generate_chapter(chapter_id):
         # Generate chapter content
         preferred_language = session.get("preferred_language", "en")
         print(f"⏳ [GENERATE-CHAPTER] Processing chapter content (Game: {assigned_game}, Lang: {preferred_language})...")
-        full_chapter = process_chapter(target_chapter, cognitive_style, gender, emotion, learning_profile, raw_text, assigned_game, preferred_language=preferred_language)
+        if full_chapter is None:
+            full_chapter = process_chapter(target_chapter, cognitive_style, gender, emotion, learning_profile, raw_text, assigned_game, preferred_language=preferred_language)
         print(f"✓ [GENERATE-CHAPTER] Chapter content generated, narration length: {len(full_chapter.get('narration_script', ''))}")
         
         # Prepare chapter data

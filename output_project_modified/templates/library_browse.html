@@ -1,0 +1,38 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="max-w-4xl mx-auto pt-8 pb-16">
+    <h1 class="text-3xl font-bold font-heading mb-1">Ready-made lessons</h1>
+    <p class="mb-8" style="color: var(--text-secondary);">
+        Lessons that follow the CBSE syllabus, checked by our teaching team. Pick your class and subject.
+    </p>
+
+    {% if subjects %}
+    {% for class_level, group in subjects|groupby("class_level") %}
+    <section class="mb-8" aria-labelledby="class-{{ class_level }}">
+        <h2 id="class-{{ class_level }}" class="text-xl font-bold mb-3">Class {{ class_level }}</h2>
+        <ul class="grid gap-4 sm:grid-cols-2">
+            {% for s in group %}
+            <li class="glass p-6">
+                <h3 class="text-lg font-bold mb-1">{{ s.subject }}</h3>
+                <p class="text-sm mb-4" style="color: var(--text-secondary);">
+                    {{ s.chapters }} chapter{{ "s" if s.chapters != 1 }} ready
+                </p>
+                <form method="POST" action="{{ url_for('library.start') }}">
+                    <input type="hidden" name="class_level" value="{{ s.class_level }}">
+                    <input type="hidden" name="subject" value="{{ s.subject }}">
+                    <button type="submit" class="btn-primary py-3 px-6">Start Class {{ s.class_level }} {{ s.subject }}</button>
+                </form>
+            </li>
+            {% endfor %}
+        </ul>
+    </section>
+    {% endfor %}
+    {% else %}
+    <div class="glass p-10 text-center">
+        <h2 class="text-xl font-bold mb-2">No ready-made lessons yet</h2>
+        <p class="mb-6" style="color: var(--text-secondary);">They are being checked by our teaching team. You can still learn from your own notes.</p>
+        <a href="{{ url_for('index') }}" class="btn-primary py-3 px-6">Upload your own notes</a>
+    </div>
+    {% endif %}
+</div>
+{% endblock %}
