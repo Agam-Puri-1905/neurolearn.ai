@@ -37,6 +37,7 @@
                     <button type="submit" class="btn-secondary py-2 px-5">Resend parent email</button>
                 </form>
                 {% endif %}
+                <a href="{{ url_for('reports.student_report', learner_id=learner.id) }}" class="btn-secondary py-2 px-5">View report</a>
                 <a href="{{ url_for('parent_form', learner_id=learner.id) }}" class="btn-secondary py-2 px-5">
                     {{ "Redo" if learner.profile_json != "{}" else "Fill in" }} learning profile
                 </a>

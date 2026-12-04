@@ -1,0 +1,84 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="max-w-3xl mx-auto pt-8 pb-16">
+{% if problem == "expired" %}
+    <h1 class="text-3xl font-bold font-heading mb-3">This report link has expired</h1>
+    <p style="color: var(--text-secondary);">Report links work for 30 days. Ask the teacher to send it again.</p>
+{% else %}
+    <h1 class="text-3xl font-bold font-heading mb-1">{{ learner_name }}'s learning report</h1>
+    <p class="mb-8" style="color: var(--text-secondary);">
+        {% if shared %}Shared by {{ shared.sharer }} on {{ shared.created_at[:10] }}{% else %}Live progress, updated as {{ learner_name }} learns{% endif %}
+    </p>
+
+    {% if shared and shared.note %}
+    <section class="glass p-6 mb-6" aria-labelledby="note-heading">
+        <h2 id="note-heading" class="text-lg font-bold mb-2">Note from {{ shared.sharer }}</h2>
+        <p class="whitespace-pre-line">{{ shared.note }}</p>
+    </section>
+    {% endif %}
+
+    <section class="grid sm:grid-cols-2 gap-4 mb-6" aria-label="Summary">
+        <div class="glass p-6">
+            <p style="color: var(--text-secondary);">Chapters completed</p>
+            <p class="text-3xl font-bold">{{ report.chapters_done }}</p>
+        </div>
+        <div class="glass p-6">
+            <p style="color: var(--text-secondary);">Average quiz score</p>
+            <p class="text-3xl font-bold">{{ report.average_quiz ~ "%" if report.average_quiz is not none else "No quizzes yet" }}</p>
+        </div>
+    </section>
+
+    <section class="glass p-6 mb-6" aria-labelledby="topics-heading">
+        <h2 id="topics-heading" class="text-lg font-bold mb-4">Topics</h2>
+        {% if report.topics %}
+        <ul class="space-y-4">
+            {% for topic in report.topics %}
+            <li>
+                <p class="font-semibold">{{ topic.title }}</p>
+                <p class="text-sm" style="color: var(--text-secondary);">
+                    {{ topic.chapters_done }} of {{ topic.chapters_total }} chapters done
+                    · Quiz average: {{ topic.average_quiz ~ "%" if topic.average_quiz is not none else "none yet" }}
+                    {% if topic.last_active %}· Last active {{ topic.last_active }}{% endif %}
+                </p>
+            </li>
+            {% endfor %}
+        </ul>
+        {% else %}
+        <p style="color: var(--text-secondary);">No topics started yet.</p>
+        {% endif %}
+    </section>
+
+    {% if report.moods %}
+    <section class="glass p-6 mb-6" aria-labelledby="mood-heading">
+        <h2 id="mood-heading" class="text-lg font-bold mb-4">Webcam mood readings during lessons</h2>
+        <ul class="space-y-1 mb-4">
+            {% for mood in report.moods %}<li>{{ mood.state|capitalize }}: {{ mood.percent }}% of readings</li>{% endfor %}
+        </ul>
+        <p class="text-sm" style="color: var(--text-secondary);">
+            These are estimates from facial expressions and can be wrong, especially for some neurodivergent
+            children. They are not a diagnosis.
+        </p>
+    </section>
+    {% endif %}
+
+    {% if shared is none %}
+        {% if can_share %}
+        <form method="POST" class="glass p-6">
+            <h2 class="text-lg font-bold mb-2">Send this report to {{ learner_name }}'s parent</h2>
+            <p class="mb-4 text-sm" style="color: var(--text-secondary);">
+                They'll get a private link by email at {{ learner.parent_email }}. They'll see this page as it is now.
+            </p>
+            <div class="field">
+                <label class="field-label" for="note">Note for the parent (optional)</label>
+                <textarea class="field-input" id="note" name="note" rows="4" maxlength="1000"></textarea>
+            </div>
+            <button type="submit" class="btn-primary py-3 px-6">Send report to parent</button>
+        </form>
+        {% elif learner.parent_email %}
+        <p style="color: var(--text-secondary);">You can send reports once the parent has approved the account.</p>
+        {% endif %}
+        <p class="mt-6"><a class="underline" href="{{ url_for('accounts.students') }}">Back to my students</a></p>
+    {% endif %}
+{% endif %}
+</div>
+{% endblock %}

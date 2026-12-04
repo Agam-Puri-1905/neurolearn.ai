@@ -13,6 +13,7 @@ from flask_session import Session
 from dotenv import load_dotenv
 from db import get_db, migrate
 from accounts import bp as accounts_bp, learner_required, guardian_required, own_learner
+from reports import bp as reports_bp
 from utils.ai_processor import extract_text_from_pdf, generate_syllabus, process_chapter, call_llm
 from utils.tts_engine import generate_chapter_audio_stream, get_voice_for_language
 from utils.story_generator import generate_manga_story, generate_manga_images_batch, generate_simplified_content
@@ -35,6 +36,7 @@ Session(app)
 
 migrate()
 app.register_blueprint(accounts_bp)
+app.register_blueprint(reports_bp)
 
 def _save_topic_progress():
     """Persist current session topic progress to user_topics table."""
@@ -860,52 +862,6 @@ def results(chapter_id):
                            student_name=session.get("student_name", "Explorer"),
                            topic_id=session.get("active_topic_id", 0))
 
-@app.route("/parent-dashboard")
-@guardian_required
-def parent_dashboard():
-    if session.get("user_type") != "parent":
-        return redirect(url_for("index"))
-    
-    # Fetch emotion analytics for this user's topics
-    emotion_data = []
-    user_id = session.get("user_id")
-    if user_id:
-        db = get_db()
-        emotion_rows = db.execute("""
-            SELECT emotion_state, confidence, timestamp, chapter_id
-            FROM emotion_logs WHERE user_id = ?
-            ORDER BY timestamp DESC LIMIT 200
-        """, (user_id,)).fetchall()
-        emotion_data = [dict(r) for r in emotion_rows]
-    
-    # Compute emotion summary
-    emotion_summary = {"focused": 0, "bored": 0, "distracted": 0, "stressed": 0, "anxious": 0}
-    for e in emotion_data:
-        state = e.get("emotion_state", "focused")
-        if state in emotion_summary:
-            emotion_summary[state] += 1
-    total_readings = sum(emotion_summary.values()) or 1
-    emotion_percentages = {k: round(v / total_readings * 100) for k, v in emotion_summary.items()}
-    
-    # Disorder level indicators
-    disorder_levels = {
-        "anxiety_level": min(100, emotion_percentages.get("anxious", 0) + emotion_percentages.get("stressed", 0)),
-        "attention_score": max(0, 100 - emotion_percentages.get("distracted", 0) - emotion_percentages.get("bored", 0)),
-        "stress_level": emotion_percentages.get("stressed", 0),
-        "engagement_score": emotion_percentages.get("focused", 0)
-    }
-    
-    return render_template("parent_dashboard.html", 
-                           student_name=session.get("student_name"),
-                           progress=session.get("chapter_progress"),
-                           profile=session.get("learning_profile"),
-                           syllabus=session.get("ai_data", {}).get("syllabus"),
-                           emotion_data=emotion_data,
-                           emotion_summary=emotion_summary,
-                           emotion_percentages=emotion_percentages,
-                           disorder_levels=disorder_levels)
-
-
 # --- EMOTION & ADAPTIVE MODE ENDPOINTS ---
 
 @app.route("/api/emotion-log", methods=["POST"])
@@ -935,34 +891,6 @@ def emotion_log():
     except Exception as e:
         print(f"⚠️ [EMOTION-LOG] Error: {str(e)}")
         return jsonify({"status": "error"}), 500
-
-
-@app.route("/api/emotion-analytics/<int:topic_id>")
-@learner_required
-def emotion_analytics(topic_id):
-    """Get emotion analytics for a specific topic (for parent dashboard)."""
-    try:
-        db = get_db()
-        user_id = session.get("user_id")
-        
-        rows = db.execute("""
-            SELECT emotion_state, confidence, timestamp, chapter_id
-            FROM emotion_logs
-            WHERE user_id = ? AND topic_id = ?
-            ORDER BY timestamp ASC
-        """, (user_id, topic_id)).fetchall()
-        
-        data = [dict(r) for r in rows]
-        
-        # Compute summary
-        summary = {}
-        for row in data:
-            state = row["emotion_state"]
-            summary[state] = summary.get(state, 0) + 1
-        
-        return jsonify({"readings": data, "summary": summary, "total": len(data)})
-    except Exception as e:
-        return jsonify({"error": str(e)}), 500
 
 
 @app.route("/api/generate-story", methods=["POST"])

@@ -119,9 +119,24 @@ CREATE TABLE leaderboard (
 );
 """
 
+# A report is a snapshot a teacher sends to a parent, so the parent sees exactly what was shared.
+REPORTS_UP = """
+CREATE TABLE reports (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    learner_id INTEGER NOT NULL REFERENCES learners(id),
+    shared_by INTEGER NOT NULL REFERENCES users(id),
+    sent_to TEXT NOT NULL,
+    note TEXT,
+    data_json TEXT NOT NULL,
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+);
+"""
+REPORTS_DOWN = "DROP TABLE reports;"
+
 MIGRATIONS = [
     (ACCOUNTS_UP, ACCOUNTS_DOWN),
     (LESSONS_UP, LESSONS_DOWN),
+    (REPORTS_UP, REPORTS_DOWN),
 ]
 
 
