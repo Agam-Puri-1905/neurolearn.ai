@@ -8,6 +8,7 @@ class NeuroLearnQuizManager {
         this.questions = [];
         this.currIdx = 0;
         this.score = 0;
+        this.answers = [];
         this.xp = 0;
         this.timer = 30;
         this.timerRemaining = 30;
@@ -228,6 +229,7 @@ class NeuroLearnQuizManager {
         const q = this.questions[this.currIdx];
         const buttons = this.optionsContainer.querySelectorAll('button');
         const correctIndex = q.correct; // Use 'correct' field, not 'correct_index'
+        this.answers[this.currIdx] = idx;
         
         console.log(`📝 [QUIZ-SELECT] Question ${this.currIdx + 1}: Selected ${idx}, Correct is ${correctIndex}`);
         
@@ -282,8 +284,7 @@ class NeuroLearnQuizManager {
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({
                 chapter_id: this.chapterId,
-                score: ratio,
-                xp_earned: points
+                answers: this.answers
             })
         });
         

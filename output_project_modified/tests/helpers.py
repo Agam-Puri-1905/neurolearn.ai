@@ -27,3 +27,10 @@ def consent_path(email):
 def learner_row(**where):
     (column, value), = where.items()
     return get_db().execute(f"SELECT * FROM learners WHERE {column} = ?", (value,)).fetchone()
+
+
+def start_topic(client):
+    client.post("/upload", data={"content_type": "text", "text_input": "Plants make food from light."})
+    client.post("/onboarding", json={"style": "focus"})
+    assert client.post("/api/init-pipeline").get_json()["success"]
+    assert client.post("/api/generate-chapter/1").status_code == 200

@@ -61,7 +61,7 @@ class SocraticTutor {
                 <p>Great session! You've asked great questions. Move on to the game to test your knowledge!</p>
             </div>
             <div id="socratic-input-area" class="socratic-input-area">
-                <input type="text" id="socratic-input" class="socratic-input" placeholder="Ask a question..." autocomplete="off">
+                <input type="text" id="socratic-input" class="socratic-input" placeholder="Ask a question..." aria-label="Ask the tutor a question" maxlength="300" autocomplete="off">
                 <button id="socratic-mic" class="socratic-mic-btn" title="Voice input">
                     <i class="fas fa-microphone"></i>
                 </button>
@@ -180,13 +180,7 @@ class SocraticTutor {
 
             this._removeLoading(loadingId);
 
-            // Check if response is OK before parsing JSON
-            if (!response.ok) {
-                console.warn(`💬 [TUTOR] API returned status ${response.status}`);
-                this.renderBubble('Service temporarily unavailable. Please try again.', 'tutor');
-                return;
-            }
-
+            // Error replies carry a message meant for the student, so show it.
             const data = await response.json();
 
             if (data.success && data.answer) {

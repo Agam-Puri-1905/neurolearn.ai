@@ -1,29 +1,6 @@
 """Each student's lessons are stored separately (regression: one shared chapter list for everyone)."""
-import pytest
-
 import app as app_module
-from helpers import signup
-
-
-@pytest.fixture
-def fake_ai(monkeypatch):
-    """Replace the AI calls with instant, free fakes that name the student in the lesson."""
-    monkeypatch.setattr(app_module, "generate_syllabus", lambda text, preferred_language="en": {
-        "topic_title": "Plants", "subject_domain": "Biology",
-        "chapters": [{"id": 1, "title": "Photosynthesis"}, {"id": 2, "title": "Roots"}],
-    })
-
-    def fake_chapter(chapter, style, gender, emotion, profile, raw_text, game, preferred_language="en"):
-        return {"narration_script": f"Lesson for {profile['student_name']}", "game_items": [],
-                "quiz_questions": [{"question": "Q?", "options": ["a", "b"], "correct": 0}]}
-    monkeypatch.setattr(app_module, "process_chapter", fake_chapter)
-
-
-def start_topic(client):
-    client.post("/upload", data={"content_type": "text", "text_input": "Plants make food from light."})
-    client.post("/onboarding", json={"style": "focus"})
-    assert client.post("/api/init-pipeline").get_json()["success"]
-    assert client.post("/api/generate-chapter/1").status_code == 200
+from helpers import signup, start_topic
 
 
 def lesson_page(client, chapter=1):

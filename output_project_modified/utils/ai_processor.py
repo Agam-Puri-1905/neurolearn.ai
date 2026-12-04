@@ -2,6 +2,8 @@ import os
 import json
 import requests
 import re
+
+from utils.lesson_checks import GOOD_NARRATION_WORDS, LessonInvalid, clean_chapter, clean_syllabus
 from dotenv import load_dotenv
 
 load_dotenv()
@@ -256,33 +258,22 @@ def generate_syllabus(raw_text, preferred_language="en"):
       "prerequisite_warning": "string | null"
     }}
     """
-    # OPTIMIZED: Using Groq 70B versatile for reliable syllabus/JSON generation
     model = os.getenv("SYLLABUS_MODEL", "llama-3.3-70b-versatile")
-    raw_response = call_llm(system_prompt, user_prompt, model=model)
-    cleaned = clean_ai_json(raw_response)
-    
-    try:
-        return json.loads(cleaned, strict=False)
-    except json.JSONDecodeError as e:
-        print(f"JSON Parse Error in generate_syllabus: {str(e)}")
-        print(f"Raw Response: {raw_response[:500]}")
-        print(f"Cleaned: {cleaned[:500]}")
-        # Return a minimal valid syllabus as fallback
-        return {
-            "topic_title": "Learning Module",
-            "subject_domain": "General",
-            "total_chapters": 1,
-            "overall_difficulty": "beginner",
-            "chapters": [{
-                "id": 1,
-                "title": "Introduction",
-                "subtitle": "Getting Started",
-                "key_concepts": ["basics"],
-                "estimated_minutes": 5,
-                "difficulty": "beginner",
-                "content_slice": raw_text[:1000]
-            }]
-        }
+    return _generate_checked(system_prompt, user_prompt, model, clean_syllabus, "syllabus")
+
+
+def _generate_checked(system_prompt, user_prompt, model, check, label, attempts=2):
+    """Ask the AI, check the answer, and ask again if it is unusable. Raises LessonInvalid."""
+    problem = None
+    for attempt in range(attempts):
+        raw = call_llm(system_prompt, user_prompt, model=model)
+        try:
+            return check(json.loads(clean_ai_json(raw), strict=False))
+        except (json.JSONDecodeError, LessonInvalid) as error:
+            problem = error
+            print(f"[{label}] unusable AI answer, attempt {attempt + 1}/{attempts}: {error}")
+    raise LessonInvalid(f"{label}: {problem}")
+
 
 LANGUAGE_NAMES = {"hi": "Hindi", "mr": "Marathi", "ta": "Tamil", "te": "Telugu", "en": "English"}
 
@@ -554,178 +545,36 @@ Return this exact JSON structure:
   "key_concepts": ["concept1", "concept2", "concept3"]
 }}"""
 
-    print(f"\n📋 [PROCESS-CHAPTER] Chapter: {chapter['title']}")
-    print(f"   Profile modifiers: {len(modifiers)} active")
-    print(f"   Cognitive style: {cognitive_style}")
-    print(f"   Emotion: {emotion}")
-    print(f"   Gender: {gender}")
-    
-    # OPTIMIZED: Using Groq (free) for chapter content - excellent for comprehensive lectures
-    # Using reliable model names with env var fallback
+    print(f"[PROCESS-CHAPTER] {len(modifiers)} adaptations, style {cognitive_style}, game {assigned_game}")
     model = os.getenv("CHAPTER_MODEL", "llama-3.3-70b-versatile")
-    
-    # ⭐ VALIDATION LOOP: Ensure comprehensive content
-    max_retries = 2
-    retry_count = 0
-    data = None
-    
-    while retry_count <= max_retries and data is None:
-        print(f"🔄 [PROCESS-CHAPTER] Generation attempt {retry_count + 1}/{max_retries + 1}...")
-        raw_response = call_llm(system_prompt, user_prompt, model=model)
-        cleaned = clean_ai_json(raw_response)
-        
-        try:
-            data = json.loads(cleaned, strict=False)
-            
-            # ⚠️ VALIDATION: Check minimum word count in narration
-            narration = data.get("narration_script") or ""
-            word_count = len(narration.split())
-            
-            if word_count < 400:  # Less than 400 words is too short
-                print(f"⚠️ [PROCESS-CHAPTER] Narration too short ({word_count} words), retrying...")
-                # Force a regeneration with emphasizing longer content
-                enhanced_prompt = user_prompt.replace(
-                    "MANDATORY REQUIREMENT: Generate a COMPREHENSIVE",
-                    "⚠️ ABSOLUTE MUST: You MUST generate a VERY COMPREHENSIVE"
-                )
-                raw_response = call_llm(system_prompt, enhanced_prompt, model=model)
-                cleaned = clean_ai_json(raw_response)
-                data = json.loads(cleaned, strict=False)
-                narration = data.get("narration_script") or ""
-                word_count = len(narration.split())
-                print(f"✓ [PROCESS-CHAPTER] Retried - Narration word count: {word_count}")
-            else:
-                print(f"✓ [PROCESS-CHAPTER] Narration word count: {word_count} (acceptable)")
-            
-        except json.JSONDecodeError as e:
-            import time
-            print(f"⚠️ [PROCESS-CHAPTER] JSON Parse Error, attempt {retry_count + 1}: {str(e)}")
-            retry_count += 1
-            if retry_count <= max_retries:
-                print(f"🔄 [PROCESS-CHAPTER] Retrying in 2 seconds...")
-                time.sleep(2)
-                continue
-            else:
-                print(f"✗ [PROCESS-CHAPTER] Max retries reached, using fallback")
-                data = None
-                break
-    
-    if data is None:
-        print(f"JSON Parse Error in process_chapter: {str(e)}")
-        print(f"Raw Response: {raw_response[:500]}")
-        print(f"Cleaned: {cleaned[:500]}")
-        # Return a minimal valid chapter as fallback
-        data = {
-            "chapter_id": chapter.get('id', 1),
-            "narration_script": chapter.get('content_slice', 'Chapter content'),
-            "narrator_voice": "en-US-AriaNeural",
-            "tts_rate": "0%",
-            "tts_pitch": "0Hz",
-            "visualization": {"type": "mindmap", "title": "Overview", "mermaid_code": f"mindmap\n  root(({chapter['title']}))\n    Key Concept 1\n    Key Concept 2"},
-            "game_type": "true_false_blitz",
-            "game_title": "Knowledge Check",
-            "game_instruction": "Answer the questions",
-            "game_difficulty": "medium",
-            "game_items": [],
-            "quiz_questions": [],
-            "xp_reward": 250,
-            "badge_name": "Learner",
-            "badge_emoji": "📚",
-            "improvement_tip": "Keep learning!",
-            "key_concepts": []
-        }
-    
-    # ROBUST FIELD SANITIZATION
-    # 1. Voice ID: Extract "en-XX-Name"
-    voice = data.get("narrator_voice", "en-US-AriaNeural")
-    match_voice = re.search(r'[a-z]{2}-[A-Z]{2}-\w+Neural', voice)
-    data["narrator_voice"] = match_voice.group(0) if match_voice else "en-US-AriaNeural"
-    
-    # 2. TTS Rate/Pitch: Extract numbers and units
-    rate = data.get("tts_rate", "0%")
-    match_rate = re.search(r'[-+]?\d+%', str(rate))
-    data["tts_rate"] = match_rate.group(0) if match_rate else "0%"
-    
-    pitch = data.get("tts_pitch", "0Hz")
-    match_pitch = re.search(r'[-+]?\d+Hz', str(pitch))
-    data["tts_pitch"] = match_pitch.group(0) if match_pitch else "0Hz"
-    
-    # 3. Ensure visualization has valid mermaid_code
-    viz = data.get("visualization", {})
-    mermaid_code = viz.get("mermaid_code", "")
-    
-    # Validate mermaid code: must start with 'mindmap' and have valid structure
-    if not mermaid_code or not mermaid_code.strip().startswith("mindmap"):
-        print(f"⚠️ [PROCESS-CHAPTER] Invalid mermaid code detected, using fallback")
-        title_safe = chapter.get('title', 'Learning Topic').replace('"', "'").replace('\n', ' ')
-        mermaid_code = f"""mindmap
-  root((Learning: {title_safe}))
-    Core Concepts
-      Main Idea 1
-      Main Idea 2
-    Key Understanding
-      Principle A
-      Principle B
-    Application
-      Practical Use
-      Real World Example"""
-    
-    viz["mermaid_code"] = mermaid_code
-    data["visualization"] = viz
-    
-    # 4. Ensure game_items and quiz_questions are lists
-    if not isinstance(data.get("game_items"), list):
-        data["game_items"] = []
-    
-    # FALLBACK: If game_items is empty, create demo items
-    if not data["game_items"]:
-        print(f"⚠️ [PROCESS-CHAPTER] game_items is empty, creating fallback demo items...")
-        data["game_items"] = [
-            {"statement": f"This chapter covers {chapter.get('title', 'the topic')}.", "answer": True, "explanation": "This is the main subject of this chapter."},
-            {"statement": "Understanding core concepts is important for learning.", "answer": True, "explanation": "This is a fundamental principle of effective learning."},
-            {"statement": "Passive reading is more effective than active engagement.", "answer": False, "explanation": "Active engagement leads to better retention and understanding."},
-            {"statement": f"This topic is part of {chapter.get('subject_domain', 'the curriculum')}.", "answer": True, "explanation": "This chapter falls within this subject domain."},
-            {"statement": "Review and repetition help solidify learning.", "answer": True, "explanation": "Spaced repetition is a proven learning technique."}
-        ]
-    
-    if not isinstance(data.get("quiz_questions"), list):
-        data["quiz_questions"] = []
-    
-    # FALLBACK: If quiz_questions is empty, create demo questions
-    if not data["quiz_questions"]:
-        print(f"⚠️ [PROCESS-CHAPTER] quiz_questions is empty, creating fallback demo questions...")
-        data["quiz_questions"] = [
-            {
-                "question": f"What is the main topic of this chapter?",
-                "options": [chapter.get('title', 'The Topic'), "Alternative A", "Alternative B", "Alternative C"],
-                "correct": 0,
-                "explanation": f"This chapter focuses on: {chapter.get('title', 'the main topic')}",
-                "difficulty": "easy",
-                "concept_tag": "Core Concept"
-            },
-            {
-                "question": "What's the best way to learn new concepts?",
-                "options": ["Passive reading", "Active engagement", "Ignoring details", "Memorizing"],
-                "correct": 1,
-                "explanation": "Active engagement with material leads to better learning outcomes.",
-                "difficulty": "medium",
-                "concept_tag": "Learning Strategy"
-            },
-            {
-                "question": "How can learners retain information better?",
-                "options": ["No review", "One-time study", "Spaced repetition", "Cramming"],
-                "correct": 2,
-                "explanation": "Spaced repetition is the most effective retention technique.",
-                "difficulty": "hard",
-                "concept_tag": "Memory Science"
-            }
-        ]
-    if not isinstance(data.get("quiz_questions"), list):
-        data["quiz_questions"] = []
-    if not isinstance(data.get("key_concepts"), list):
-        data["key_concepts"] = []
-    
-    print(f"✓ [PROCESS-CHAPTER] Generated with {len(data.get('narration_script',''))} char narration, {len(data.get('game_items',[]))} game items, {len(data.get('quiz_questions',[]))} quiz questions")
-    
-    return data
 
+    def check(d):
+        return clean_chapter(d, assigned_game)
+
+    data = _generate_checked(system_prompt, user_prompt, model, check, "chapter", attempts=3)
+    if len(data["narration_script"].split()) < GOOD_NARRATION_WORDS:
+        # Usable but thin: ask once more for a fuller lesson and keep whichever is longer.
+        try:
+            longer = _generate_checked(system_prompt, user_prompt, model, check, "chapter", attempts=1)
+            if len(longer["narration_script"].split()) > len(data["narration_script"].split()):
+                data = longer
+        except (LessonInvalid, requests.exceptions.RequestException):
+            pass
+
+    voice = re.search(r"[a-z]{2}-[A-Z]{2}-\w+Neural", str(data.get("narrator_voice", "")))
+    data["narrator_voice"] = voice.group(0) if voice else "en-US-AriaNeural"
+    rate = re.search(r"[-+]?\d+%", str(data.get("tts_rate", "")))
+    data["tts_rate"] = rate.group(0) if rate else "+0%"
+    pitch = re.search(r"[-+]?\d+Hz", str(data.get("tts_pitch", "")))
+    data["tts_pitch"] = pitch.group(0) if pitch else "+0Hz"
+
+    viz = data.get("visualization") if isinstance(data.get("visualization"), dict) else {}
+    code = viz.get("mermaid_code")
+    if not isinstance(code, str) or not code.strip().startswith("mindmap"):
+        def node(text):
+            return " ".join(text.replace("(", " ").replace(")", " ").split())
+        concepts = "".join(f"\n    {node(c)}" for c in data["key_concepts"][:6])
+        code = f"mindmap\n  root(({node(chapter.get('title', 'Topic'))})){concepts}"
+    data["visualization"] = {"type": "mindmap", "title": viz.get("title") or chapter.get("title", ""),
+                             "mermaid_code": code}
+    return data

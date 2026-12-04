@@ -28,3 +28,18 @@ def outbox(monkeypatch):
     monkeypatch.setattr(accounts, "send_email", lambda to, subject, body: sent.append(
         {"to": to, "subject": subject, "body": body}))
     return sent
+
+
+@pytest.fixture
+def fake_ai(monkeypatch):
+    """Replace the AI calls with instant, free fakes that name the student in the lesson."""
+    monkeypatch.setattr(app_module, "generate_syllabus", lambda text, preferred_language="en": {
+        "topic_title": "Plants", "subject_domain": "Biology",
+        "chapters": [{"id": 1, "title": "Photosynthesis"}, {"id": 2, "title": "Roots"}],
+    })
+
+    def fake_chapter(chapter, style, gender, emotion, profile, raw_text, game, preferred_language="en"):
+        return {"narration_script": f"Lesson for {profile['student_name']}", "game_items": [],
+                "quiz_questions": [{"question": "Q?", "options": ["a", "b"], "correct": 0},
+                                   {"question": "R?", "options": ["c", "d"], "correct": 1}]}
+    monkeypatch.setattr(app_module, "process_chapter", fake_chapter)
