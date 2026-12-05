@@ -61,6 +61,15 @@
     </section>
     {% endif %}
 
+    {% if report.view_changes %}
+    <section class="glass p-6 mb-6" aria-labelledby="views-heading">
+        <h2 id="views-heading" class="text-lg font-bold mb-2">Lesson view changes</h2>
+        <p>The lesson switched to a comic or simpler view {{ report.view_changes }} time{{ "s" if report.view_changes != 1 }}.
+           {{ learner_name }} chose to go back {{ report.went_back }} time{{ "s" if report.went_back != 1 }}.</p>
+        <p class="text-sm mt-2" style="color: var(--text-secondary);">Going back often can mean the webcam misread the moment.</p>
+    </section>
+    {% endif %}
+
     {% if shared is none %}
         {% if can_share %}
         <form method="POST" class="glass p-6">

@@ -1,15 +1,14 @@
 /**
  * NeuroLearn AI — Emotion Detector Module
- * Real-time webcam face expression detection using face-api.js
- * Maps expressions to learning states: focused, bored, distracted, stressed, anxious
+ * Real-time webcam face expression detection using face-api.js, entirely in the browser.
+ * Video never leaves the device: only a mood word (focused, bored, distracted, stressed, anxious)
+ * is sent to the server. The student sees only that the camera is on, never a mood label.
  */
 
 class EmotionDetector {
     constructor(options = {}) {
         this.videoElement = null;
-        this.canvasOverlay = null;
         this.containerElement = null;
-        this.flagElement = null;
 
         // Detection state
         this.isRunning = false;
@@ -21,8 +20,6 @@ class EmotionDetector {
         this.currentState = 'initializing';
         this.emotionHistory = [];         // Rolling window
         this.historySize = 4;             // Smooth over 4 readings
-        this.noFaceCount = 0;             // Consecutive no-face frames
-        this.noFaceThreshold = 2;         // Quicker trigger for complete absence
 
         // Sustained state tracking
         this.sustainedState = null;
@@ -55,20 +52,18 @@ class EmotionDetector {
             }
 
             this._buildUI();
-            this._showStatus('Loading AI models...', 'loading');
+            this._showStatus('starting');
 
             await this._loadModels();
 
             this.isModelLoaded = true;
-            this._showStatus('Camera starting...', 'loading');
 
             await this._startCamera();
             this._startDetection();
             this._startLogging();
 
             this.isRunning = true;
-            this._showStatus('Monitoring...', 'active');
-            this._updateFlag('focused', 0.5);
+            this._showStatus('on');
 
             if (this.onReady) this.onReady();
 
@@ -77,8 +72,7 @@ class EmotionDetector {
 
         } catch (error) {
             console.error('✗ [EMOTION] Initialization failed:', error);
-            this._showStatus('Camera unavailable', 'error');
-            this._updateFlag('unknown', 0);
+            this._showStatus('unavailable');
             return false;
         }
     }
@@ -87,34 +81,17 @@ class EmotionDetector {
         this.containerElement.innerHTML = `
             <div class="emotion-detector-wrapper">
                 <div class="emotion-camera-container">
-                    <video id="emotion-video" autoplay muted playsinline></video>
-                    <canvas id="emotion-overlay"></canvas>
-                    <div id="emotion-camera-status" class="emotion-camera-status">
-                        <i class="fas fa-spinner fa-spin"></i> Initializing...
-                    </div>
-                    <button id="emotion-camera-toggle" class="emotion-camera-toggle" title="Toggle Camera">
-                        <i class="fas fa-video"></i>
-                    </button>
+                    <video id="emotion-video" autoplay muted playsinline aria-hidden="true"></video>
                 </div>
-                <div class="emotion-flag-container" id="emotion-flag">
-                    <div class="emotion-flag-icon" id="emotion-flag-icon">🧠</div>
-                    <div class="emotion-flag-info">
-                        <span class="emotion-flag-label" id="emotion-flag-label">INITIALIZING</span>
-                        <div class="emotion-flag-bar">
-                            <div class="emotion-flag-bar-fill" id="emotion-flag-bar-fill" style="width:0%"></div>
-                        </div>
-                    </div>
-                </div>
+                <p id="emotion-camera-status" class="emotion-camera-status" role="status">
+                    <span class="emotion-camera-dot" aria-hidden="true"></span><span id="emotion-camera-text"></span>
+                </p>
+                <button type="button" id="emotion-camera-toggle" class="emotion-camera-toggle">Turn camera off</button>
             </div>
         `;
-
         this.videoElement = document.getElementById('emotion-video');
-        this.canvasOverlay = document.getElementById('emotion-overlay');
-        this.flagElement = document.getElementById('emotion-flag');
         this.statusBadge = document.getElementById('emotion-camera-status');
-
-        const toggleBtn = document.getElementById('emotion-camera-toggle');
-        toggleBtn.addEventListener('click', () => this.toggleCamera());
+        document.getElementById('emotion-camera-toggle').addEventListener('click', () => this.toggleCamera());
     }
 
     async _loadModels() {
@@ -141,11 +118,7 @@ class EmotionDetector {
             this.videoElement.srcObject = this.stream;
 
             return new Promise((resolve) => {
-                this.videoElement.onloadedmetadata = () => {
-                    this.canvasOverlay.width = this.videoElement.videoWidth;
-                    this.canvasOverlay.height = this.videoElement.videoHeight;
-                    resolve();
-                };
+                this.videoElement.onloadedmetadata = () => resolve();
             });
         } catch (error) {
             console.warn('⚠️ [EMOTION] Camera access denied or unavailable:', error.message);
@@ -168,17 +141,12 @@ class EmotionDetector {
                     .withFaceExpressions();
 
                 if (detections) {
-                    this.noFaceCount = 0;
                     const distractionScore = this._calculateHeadPoseDistraction(detections.landmarks);
                     this._processExpressions(detections.expressions, distractionScore);
-                    this._drawOverlay(detections);
                 } else {
-                    this.noFaceCount++;
-                    if (this.noFaceCount >= this.noFaceThreshold) {
-                        this._updateState('distracted', 0.8);
-                    }
-                    const ctx = this.canvasOverlay.getContext('2d');
-                    ctx.clearRect(0, 0, this.canvasOverlay.width, this.canvasOverlay.height);
+                    // No face: the student may be writing or away. A comic can't help with that,
+                    // so this never changes the lesson and is not recorded.
+                    this._updateState('away', 0);
                 }
             } catch (error) {
                 console.warn('⚠️ [EMOTION] Detection error:', error.message);
@@ -273,218 +241,53 @@ class EmotionDetector {
     _updateState(newState, confidence) {
         const previousState = this.currentState;
         this.currentState = newState;
-
-        this._updateFlag(newState, confidence);
-
-        const isActionableState = ['bored', 'distracted', 'stressed', 'anxious'].includes(newState);
-
-        if (isActionableState) {
-            if (this.sustainedState === newState) {
-                const elapsed = Date.now() - this.sustainedStartTime;
-                this._updateSustainedTimer(elapsed);
-
-                if (elapsed >= this.sustainedThresholdMs && !this.hasFiredSustained) {
-                    this.hasFiredSustained = true;
-                    console.log(`🧠 [EMOTION] SUSTAINED ${newState} for ${(elapsed / 1000).toFixed(0)}s → TRIGGERING mode switch!`);
-
-                    const event = new CustomEvent('emotion-change', {
-                        detail: { state: newState, previousState: previousState, confidence: confidence, sustained: true, duration: elapsed }
-                    });
-                    document.dispatchEvent(event);
-
-                    if (this.onStateChange) this.onStateChange(newState, previousState, confidence);
-
-                    // === FEATURE 3: COGNITIVE LOAD INTERVENTION ===
-                    if (['distressed', 'anxious', 'tired', 'stressed'].includes(newState)) {
-                        const learnPage = document.querySelector('.learn-page');
-                        const chId = learnPage?.dataset?.chapterId || this.chapterId;
-                        const tpId = learnPage?.dataset?.topicId || this.topicId;
-                        
-                        fetch('/api/emotion-intervention', {
-                            method: 'POST',
-                            headers: { 'Content-Type': 'application/json' },
-                            body: JSON.stringify({
-                                state: newState,
-                                chapter_id: chId,
-                                topic_id: tpId
-                            })
-                        }).then(r => {
-                            if (!r.ok) {
-                                console.warn(`⚠️ [EMOTION] Intervention API returned ${r.status}`);
-                                return null;
-                            }
-                            return r.json();
-                        }).then(data => {
-                            if (data && data.intervention === true) {
-                                console.log('🌿 [EMOTION] Intervention response received, dispatching neurosupport event');
-                                const neuroEvent = new CustomEvent('neurosupport', {
-                                    detail: {
-                                        simplified_narration: data.simplified_narration,
-                                        message: data.message
-                                    }
-                                });
-                                document.dispatchEvent(neuroEvent);
-                            }
-                        }).catch(err => {
-                            console.warn('⚠️ [EMOTION] Intervention request failed:', err.message);
-                        });
-                    }
-                }
-            } else {
-                console.log(`🧠 [EMOTION] Tracking sustained: ${newState} (need ${this.sustainedThresholdMs / 1000}s to trigger)`);
-                this.sustainedState = newState;
-                this.sustainedStartTime = Date.now();
-                this.hasFiredSustained = false;
-            }
-        } else {
-            if (this.sustainedState !== null) {
-                console.log(`🧠 [EMOTION] User returned to ${newState}, resetting sustained tracker`);
-                if (this.hasFiredSustained) {
-                    const event = new CustomEvent('emotion-change', {
-                        detail: { state: 'focused', previousState: this.sustainedState, confidence: confidence, sustained: true }
-                    });
-                    document.dispatchEvent(event);
-
-                    if (this.onStateChange) this.onStateChange('focused', this.sustainedState, confidence);
-                }
-            }
+        if (!['bored', 'distracted', 'stressed', 'anxious'].includes(newState)) {
             this.sustainedState = null;
-            this.sustainedStartTime = null;
             this.hasFiredSustained = false;
-            this._hideSustainedTimer();
+            return;
+        }
+        if (this.sustainedState !== newState) {
+            this.sustainedState = newState;
+            this.sustainedStartTime = Date.now();
+            this.hasFiredSustained = false;
+            return;
+        }
+        // The same reading for 30 seconds in a row: tell the lesson page once.
+        if (!this.hasFiredSustained && Date.now() - this.sustainedStartTime >= this.sustainedThresholdMs) {
+            this.hasFiredSustained = true;
+            if (this.onStateChange) this.onStateChange(newState, previousState, confidence);
         }
     }
 
-    _updateSustainedTimer(elapsed) {
-        let timerEl = document.getElementById('emotion-sustained-timer');
-        if (!timerEl) {
-            const flagContainer = document.getElementById('emotion-flag');
-            if (!flagContainer) return;
-            timerEl = document.createElement('div');
-            timerEl.id = 'emotion-sustained-timer';
-            timerEl.className = 'emotion-sustained-timer';
-            flagContainer.appendChild(timerEl);
-        }
-
-        const remaining = Math.max(0, this.sustainedThresholdMs - elapsed);
-        const seconds = Math.ceil(remaining / 1000);
-
-        if (this.hasFiredSustained) {
-            timerEl.innerHTML = `<i class="fas fa-check-circle"></i> Mode switched`;
-            timerEl.className = 'emotion-sustained-timer timer-fired';
-        } else {
-            const pct = Math.min(100, (elapsed / this.sustainedThresholdMs) * 100);
-            timerEl.innerHTML = `<div class="timer-bar"><div class="timer-bar-fill" style="width:${pct}%"></div></div><span>${seconds}s to switch</span>`;
-            timerEl.className = 'emotion-sustained-timer timer-counting';
-        }
-    }
-
-    _hideSustainedTimer() {
-        const timerEl = document.getElementById('emotion-sustained-timer');
-        if (timerEl) timerEl.remove();
-    }
-
-    _updateFlag(state, confidence) {
-        const config = {
-            focused: { icon: '🧠', label: 'FOCUSED', color: '#10b981', barColor: '#10b981' },
-            bored: { icon: '😴', label: 'BORED', color: '#f59e0b', barColor: '#f59e0b' },
-            distracted: { icon: '👀', label: 'DISTRACTED', color: '#f59e0b', barColor: '#f59e0b' },
-            stressed: { icon: '😰', label: 'STRESSED', color: '#f43f5e', barColor: '#f43f5e' },
-            anxious: { icon: '😟', label: 'ANXIOUS', color: '#f43f5e', barColor: '#f43f5e' },
-            unknown: { icon: '❓', label: 'UNKNOWN', color: '#475569', barColor: '#475569' },
-            initializing: { icon: '⏳', label: 'STARTING', color: '#7c3aed', barColor: '#7c3aed' }
-        };
-
-        const c = config[state] || config.unknown;
-
-        const iconEl = document.getElementById('emotion-flag-icon');
-        const labelEl = document.getElementById('emotion-flag-label');
-        const barEl = document.getElementById('emotion-flag-bar-fill');
-        const flagEl = document.getElementById('emotion-flag');
-
-        if (iconEl) iconEl.textContent = c.icon;
-        if (labelEl) {
-            labelEl.textContent = c.label;
-            labelEl.style.color = c.color;
-        }
-        if (barEl) {
-            barEl.style.width = `${Math.round(confidence * 100)}%`;
-            barEl.style.background = c.barColor;
-        }
-        if (flagEl) {
-            flagEl.style.borderColor = c.color + '40';
-            flagEl.className = 'emotion-flag-container emotion-flag-' + state;
-        }
-    }
-
-    _drawOverlay(detection) {
-        const ctx = this.canvasOverlay.getContext('2d');
-        ctx.clearRect(0, 0, this.canvasOverlay.width, this.canvasOverlay.height);
-
-        if (detection && detection.detection) {
-            const box = detection.detection.box;
-
-            ctx.strokeStyle = this.currentState === 'focused' ? '#10b981' :
-                (this.currentState === 'stressed' || this.currentState === 'anxious') ? '#f43f5e' : '#f59e0b';
-            ctx.lineWidth = 2;
-            ctx.shadowColor = ctx.strokeStyle;
-            ctx.shadowBlur = 8;
-
-            const r = 8;
-            ctx.beginPath();
-            ctx.moveTo(box.x + r, box.y);
-            ctx.lineTo(box.x + box.width - r, box.y);
-            ctx.quadraticCurveTo(box.x + box.width, box.y, box.x + box.width, box.y + r);
-            ctx.lineTo(box.x + box.width, box.y + box.height - r);
-            ctx.quadraticCurveTo(box.x + box.width, box.y + box.height, box.x + box.width - r, box.y + box.height);
-            ctx.lineTo(box.x + r, box.y + box.height);
-            ctx.quadraticCurveTo(box.x, box.y + box.height, box.x, box.y + box.height - r);
-            ctx.lineTo(box.x, box.y + r);
-            ctx.quadraticCurveTo(box.x, box.y, box.x + r, box.y);
-            ctx.stroke();
-
-            ctx.shadowBlur = 0;
-        }
-    }
-
-    _showStatus(message, type) {
-        if (!this.statusBadge) return;
-
-        const icons = {
-            loading: '<i class="fas fa-spinner fa-spin"></i>',
-            active: '<i class="fas fa-eye"></i>',
-            error: '<i class="fas fa-exclamation-triangle"></i>',
-            off: '<i class="fas fa-video-slash"></i>'
-        };
-
-        this.statusBadge.innerHTML = `${icons[type] || ''} ${message}`;
-        this.statusBadge.className = `emotion-camera-status emotion-status-${type}`;
-
-        if (type === 'active') {
-            setTimeout(() => {
-                if (this.statusBadge) this.statusBadge.style.opacity = '0';
-            }, 3000);
-        } else {
-            this.statusBadge.style.opacity = '1';
+    _showStatus(kind) {
+        const text = document.getElementById('emotion-camera-text');
+        if (!this.statusBadge || !text) return;
+        text.textContent = {
+            starting: 'Starting camera…',
+            on: 'Camera on. Your video stays on this device.',
+            off: 'Camera off.',
+            unavailable: "Camera isn't available. The lesson works without it.",
+        }[kind];
+        this.statusBadge.classList.toggle('is-on', kind === 'on');
+        const button = document.getElementById('emotion-camera-toggle');
+        if (button) {
+            button.textContent = kind === 'off' ? 'Turn camera on' : 'Turn camera off';
+            button.hidden = kind === 'unavailable' || kind === 'starting';
         }
     }
 
     toggleCamera() {
         if (this.isRunning) {
             this.stop();
-            const btn = document.getElementById('emotion-camera-toggle');
-            if (btn) btn.innerHTML = '<i class="fas fa-video-slash"></i>';
-            this._showStatus('Camera off', 'off');
+            this._showStatus('off');
         } else {
             this.restart();
-            const btn = document.getElementById('emotion-camera-toggle');
-            if (btn) btn.innerHTML = '<i class="fas fa-video"></i>';
         }
     }
 
     _startLogging() {
         this.logInterval = setInterval(() => {
-            if (this.currentState && this.currentState !== 'initializing') {
+            if (['focused', 'bored', 'distracted', 'stressed', 'anxious'].includes(this.currentState)) {
                 this._logToServer();
             }
         }, this.logFrequencyMs);
@@ -497,8 +300,7 @@ class EmotionDetector {
                 confidence: this.emotionHistory.length > 0
                     ? Math.max(...Object.values(this.emotionHistory[this.emotionHistory.length - 1]))
                     : 0,
-                chapter_id: this.chapterId,
-                topic_id: this.topicId
+                chapter_id: this.chapterId
             };
 
             await fetch('/api/emotion-log', {
@@ -538,16 +340,16 @@ class EmotionDetector {
 
     async restart() {
         try {
-            this._showStatus('Restarting camera...', 'loading');
+            this._showStatus('starting');
             await this._startCamera();
             this._startDetection();
             this._startLogging();
             this.isRunning = true;
-            this._showStatus('Monitoring...', 'active');
+            this._showStatus('on');
             console.log('▶️ [EMOTION] Detector restarted');
         } catch (error) {
             console.error('✗ [EMOTION] Restart failed:', error);
-            this._showStatus('Camera unavailable', 'error');
+            this._showStatus('unavailable');
         }
     }
 

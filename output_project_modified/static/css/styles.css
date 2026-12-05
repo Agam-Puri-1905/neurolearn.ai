@@ -411,117 +411,35 @@ select option {
     transform: scaleX(-1);
 }
 
-.emotion-camera-container canvas {
-    position: absolute;
-    top: 0;
-    left: 0;
-    width: 100%;
-    height: 100%;
-    transform: scaleX(-1);
-    pointer-events: none;
-}
-
+/* Webcam: the student only sees that the camera is on and how to turn it off. No mood labels. */
 .emotion-camera-status {
-    position: absolute;
-    bottom: 6px;
-    left: 6px;
-    font-size: 0.6rem;
-    font-weight: 600;
-    padding: 2px 8px;
-    border-radius: 6px;
-    background: var(--bg-secondary);
-    color: var(--text-secondary);
-    transition: all 0.3s;
-    display: flex;
-    align-items: center;
-    gap: 4px;
-    border: 1px solid var(--border-glass);
-}
-
-.emotion-status-loading { color: var(--indigo); border-color: var(--indigo-glow); }
-.emotion-status-active { color: var(--emerald); border-color: rgba(39, 174, 96, 0.3); }
-.emotion-status-error { color: var(--rose); border-color: rgba(232, 80, 91, 0.3); }
-.emotion-status-off { color: var(--text-muted); }
-
-.emotion-camera-toggle {
-    position: absolute;
-    top: 6px;
-    right: 6px;
-    width: 26px;
-    height: 26px;
-    border-radius: 8px;
-    background: var(--bg-secondary);
-    border: 1px solid var(--border-glass);
-    color: var(--text-secondary);
-    cursor: pointer;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    font-size: 0.6rem;
-    transition: all 0.2s;
-}
-.emotion-camera-toggle:hover {
-    color: var(--rose);
-    border-color: var(--rose);
-}
-
-/* Emotion Flag */
-.emotion-flag-container {
     display: flex;
     align-items: center;
     gap: 0.5rem;
-    padding: 0.4rem 0.6rem;
-    background: var(--bg-tertiary);
-    border: 1px solid var(--border-glass);
-    border-radius: 10px;
-    transition: all 0.3s;
-}
-
-.emotion-flag-container.emotion-flag-focused { border-color: rgba(39, 174, 96, 0.3); }
-.emotion-flag-container.emotion-flag-bored { border-color: var(--amber-glow); }
-.emotion-flag-container.emotion-flag-distracted { border-color: var(--amber-glow); }
-.emotion-flag-container.emotion-flag-stressed { border-color: rgba(232, 80, 91, 0.3); }
-.emotion-flag-container.emotion-flag-anxious { border-color: rgba(232, 80, 91, 0.3); }
-
-.emotion-flag-icon {
-    font-size: 1rem;
-    line-height: 1;
-}
-
-.emotion-flag-info {
-    flex: 1;
-    display: flex;
-    flex-direction: column;
-    gap: 0.15rem;
-}
-
-.emotion-flag-label {
-    font-size: 0.6rem;
-    font-weight: 700;
-    letter-spacing: 0.1em;
+    font-size: 0.875rem;
     color: var(--text-secondary);
 }
+.emotion-camera-dot {
+    width: 0.6rem;
+    height: 0.6rem;
+    border-radius: 50%;
+    background: var(--text-muted);
+    flex-shrink: 0;
+}
+.emotion-camera-status.is-on .emotion-camera-dot { background: var(--emerald); }
 
-.emotion-flag-bar {
+.emotion-camera-toggle {
+    min-height: 44px;
     width: 100%;
-    height: 3px;
-    background: var(--border-glass);
-    border-radius: 2px;
-    overflow: hidden;
+    border-radius: 10px;
+    background: var(--bg-secondary);
+    border: 1px solid var(--border-glass);
+    color: var(--text-primary);
+    font-size: 0.875rem;
+    font-weight: 600;
+    cursor: pointer;
 }
-
-.emotion-flag-bar-fill {
-    height: 100%;
-    border-radius: 2px;
-    transition: width 0.5s ease, background 0.3s;
-    background: var(--emerald);
-}
-
-/* Sustained Emotion Timer */
-.emotion-sustained-timer { display: flex; flex-direction: column; gap: 2px; font-size: 0.55rem; color: var(--text-muted); font-weight: 600; text-transform: uppercase; letter-spacing: 0.1em; min-width: 60px; }
-.emotion-sustained-timer.timer-counting .timer-bar { width: 100%; height: 2px; background: var(--border-glass); border-radius: 2px; overflow: hidden; }
-.emotion-sustained-timer.timer-counting .timer-bar-fill { height: 100%; background: var(--indigo); transition: width 1s linear; }
-.emotion-sustained-timer.timer-fired { color: var(--emerald); flex-direction: row; align-items: center; }
+.emotion-camera-toggle:focus-visible { outline: 3px solid var(--indigo); outline-offset: 2px; }
 
 
 /* ═══════════════════════════════════════════════ */
@@ -619,11 +537,15 @@ select option {
 
 .manga-panel {
     opacity: 0;
-    transition: all 0.4s ease;
+    transition: opacity 250ms ease-out;
 }
 
 .manga-panel.manga-panel-visible {
     opacity: 1;
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .manga-panel { transition: none; }
 }
 
 .manga-panel-inner {

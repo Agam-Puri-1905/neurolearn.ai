@@ -15,6 +15,7 @@ from utils.mailer import EmailNotSent, send_email
 bp = Blueprint("reports", __name__)
 
 SHARED_LINK_MAX_AGE = 30 * 24 * 3600
+VIEW_EVENTS = ("switched_story", "switched_simple", "went_back")
 
 
 def _serializer():
@@ -44,15 +45,20 @@ def build_report(learner_id):
             "last_active": (row["last_accessed"] or "")[:10],
         })
 
-    moods = db.execute(
+    counts = db.execute(
         "SELECT emotion_state, COUNT(*) AS n FROM emotion_logs WHERE learner_id = ? "
         "GROUP BY emotion_state ORDER BY n DESC, emotion_state", (learner_id,)).fetchall()
+    events = {c["emotion_state"]: c["n"] for c in counts if c["emotion_state"] in VIEW_EVENTS}
+    moods = [c for c in counts if c["emotion_state"] not in VIEW_EVENTS]
     readings = sum(m["n"] for m in moods)
     return {
         "topics": topics,
         "chapters_done": sum(t["chapters_done"] for t in topics),
         "average_quiz": _average(all_scores),
         "moods": [{"state": m["emotion_state"], "percent": round(m["n"] * 100 / readings)} for m in moods],
+        # How often the webcam changed the lesson view, and how often the student chose to go back.
+        "view_changes": events.get("switched_story", 0) + events.get("switched_simple", 0),
+        "went_back": events.get("went_back", 0),
     }
 
 

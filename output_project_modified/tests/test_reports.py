@@ -53,7 +53,7 @@ def test_report_numbers(client, outbox):
 def test_empty_report(client, outbox):
     learner = teacher_and_approved_student(client, outbox)
     report = reports.build_report(learner["id"])
-    assert report == {"topics": [], "chapters_done": 0, "average_quiz": None, "moods": []}
+    assert report == {"topics": [], "chapters_done": 0, "average_quiz": None, "moods": [], "view_changes": 0, "went_back": 0}
     page = client.get(f"/students/{learner['id']}/report").data
     assert b"No topics started yet" in page and b"No quizzes yet" in page
     assert b"Webcam mood readings" not in page

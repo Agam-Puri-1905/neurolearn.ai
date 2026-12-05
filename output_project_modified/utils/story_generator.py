@@ -96,7 +96,7 @@ def clean_json(raw_text):
     return cleaned
 
 
-def generate_manga_story(chapter_content, chapter_title, key_concepts=None):
+def generate_manga_story(chapter_content, chapter_title, key_concepts=None, calm=False):
     """
     Generate a manga-style story based on chapter content.
     Returns structured panel data for frontend rendering.
@@ -107,6 +107,8 @@ def generate_manga_story(chapter_content, chapter_title, key_concepts=None):
 You transform educational content into engaging manga-style stories that teach the same concepts.
 Return ONLY raw valid JSON. No markdown, no backticks, no explanation."""
 
+    tone_rules = ("- Keep the tone gentle, calm and predictable. No shouting, no scary moments, and leave sfx empty.\n"
+                  if calm else "- Include sound effects (SFX) for manga feel\n")
     user_prompt = f"""Create an engaging manga-style educational story based on this content:
 
 CHAPTER: "{chapter_title}"
@@ -122,8 +124,7 @@ IMPORTANT RULES:
 - Each panel must teach at least one concept from the content
 - Story must be exciting and engaging for young learners (ages 11-16)
 - Dialogue should be natural and fun
-- Include sound effects (SFX) for manga feel
-- The story should have a clear beginning, middle, and end
+{tone_rules}- The story should have a clear beginning, middle, and end
 
 Return this exact JSON format:
 {{
@@ -190,36 +191,39 @@ Panel sizes must follow this pattern for the asymmetric bento grid:
 - Panel 6: "full" (full width finale)
 """
     
-    try:
-        print(f"📖 [STORY-GEN] Generating manga story for: {chapter_title}")
-        raw_response = call_groq(system_prompt, user_prompt)
-        cleaned = clean_json(raw_response)
-        story_data = json.loads(cleaned, strict=False)
-        
-        # Validate
-        if "panels" not in story_data or len(story_data["panels"]) < 4:
-            raise ValueError("Insufficient panels generated")
-        
-        print(f"✓ [STORY-GEN] Generated {len(story_data['panels'])} panels: {story_data.get('story_title', 'Untitled')}")
-        return story_data
-        
-    except Exception as e:
-        print(f"✗ [STORY-GEN] Error generating story: {str(e)}")
-        # Return fallback story
-        return {
-            "story_title": f"The Adventure of {chapter_title}",
-            "panels": [
-                {
-                    "panel_number": i + 1,
-                    "panel_size": ["large", "small", "small", "medium", "wide", "full"][i],
-                    "scene_description": f"A young student discovering {chapter_title} in a magical library",
-                    "dialogue": f"Panel {i+1}: Let's explore {chapter_title}! This is going to be amazing!",
-                    "sfx": ["WHOOSH!", "SPARKLE!", "ZAP!", "BOOM!", "FLASH!", "SHINE!"][i],
-                    "concept_taught": concepts
-                } for i in range(6)
-            ],
-            "read_aloud_script": f"Welcome to the adventure of {chapter_title}! Join our hero as they discover the amazing world of {concepts}. Through exciting challenges and discoveries, we'll learn together!"
-        }
+    print(f"[STORY-GEN] Writing comic, calm={calm}")
+    return clean_story(json.loads(clean_json(call_groq(system_prompt, user_prompt)), strict=False))
+
+
+PANEL_SIZES = ("large", "small", "small", "medium", "wide", "full")
+
+
+def clean_story(data):
+    """Keep only usable panels. Raises LessonInvalid rather than showing a story that teaches nothing."""
+    from utils.lesson_checks import LessonInvalid
+
+    def text(value, limit):
+        return value.strip()[:limit] if isinstance(value, str) else ""
+
+    panels = []
+    for panel in (data.get("panels") if isinstance(data, dict) else None) or []:
+        if isinstance(panel, dict) and text(panel.get("dialogue"), 600):
+            panels.append({
+                "panel_number": len(panels) + 1,
+                "panel_size": PANEL_SIZES[len(panels) % len(PANEL_SIZES)],
+                "scene_description": text(panel.get("scene_description"), 600),
+                "dialogue": text(panel.get("dialogue"), 600),
+                "sfx": text(panel.get("sfx"), 30),
+                "concept_taught": text(panel.get("concept_taught"), 200),
+            })
+    if len(panels) < 4:
+        raise LessonInvalid("comic has too few usable panels")
+    panels = panels[:8]
+    return {
+        "story_title": text(data.get("story_title"), 200) or "A story about this lesson",
+        "panels": panels,
+        "read_aloud_script": text(data.get("read_aloud_script"), 6000) or " ".join(p["dialogue"] for p in panels),
+    }
 
 
 def generate_manga_image(scene_description, panel_number=1):
@@ -228,6 +232,8 @@ def generate_manga_image(scene_description, panel_number=1):
     Returns base64-encoded image data.
     """
     hf_key = os.getenv("HUGGINGFACE_API_KEY", "")
+    if not hf_key:
+        return None
     
     # Hugging Face recently moved their free inference API to the router endpoint
     api_url = "https://router.huggingface.co/hf-inference/models/stabilityai/stable-diffusion-xl-base-1.0"
@@ -281,21 +287,6 @@ def generate_manga_image(scene_description, panel_number=1):
     except Exception as e:
         print(f"✗ [IMAGE-GEN] Error: {str(e)}")
         return None
-
-
-def generate_manga_images_batch(panels):
-    """
-    Generate images for all panels. Returns panels with image_data field added.
-    Generates images sequentially to avoid rate limits.
-    """
-    for panel in panels:
-        image_b64 = generate_manga_image(
-            panel.get("scene_description", ""),
-            panel.get("panel_number", 0)
-        )
-        panel["image_data"] = image_b64  # Could be None if generation fails
-    
-    return panels
 
 
 def fetch_card_image(query):

@@ -1,8 +1,15 @@
 /**
  * NeuroLearn AI — Story Mode Renderer
  * Renders manga-style asymmetric bento-grid comic panels
- * Each panel has AI-generated images, speech bubbles, and read-aloud
+ * The story text shows at once; AI pictures fill in as the server finishes drawing them.
+ * All AI text is escaped before it goes into the page.
  */
+
+function escapeStoryText(value) {
+    const div = document.createElement('div');
+    div.textContent = value == null ? '' : String(value);
+    return div.innerHTML;
+}
 
 class StoryModeRenderer {
     constructor(containerSelector) {
@@ -14,6 +21,7 @@ class StoryModeRenderer {
         this.isLoading = false;
         this.isReading = false;
         this.speechSynth = window.speechSynthesis;
+        this.pictureTimer = null;
     }
 
     /**
@@ -72,35 +80,24 @@ class StoryModeRenderer {
         this.isLoading = false;
         
         const panelsHTML = this.panels.map((panel, idx) => {
-            const sizeClass = `manga-panel-${panel.panel_size || 'medium'}`;
-            const imageContent = panel.image_data 
-                ? `<img src="data:image/png;base64,${panel.image_data}" alt="Panel ${panel.panel_number}" class="manga-panel-image" />`
-                : `<div class="manga-panel-placeholder">
-                        <div class="manga-placeholder-icon">🎨</div>
-                        <span>Panel ${panel.panel_number}</span>
-                   </div>`;
-            
+            const sizeClass = `manga-panel-${escapeStoryText(panel.panel_size || 'medium')}`;
             return `
-                <div class="manga-panel ${sizeClass}" data-panel="${idx}" style="animation-delay: ${idx * 0.15}s">
+                <div class="manga-panel ${sizeClass}" data-panel="${idx}">
                     <div class="manga-panel-inner">
-                        ${imageContent}
-                        
-                        <div class="manga-panel-overlay">
-                            <div class="manga-panel-number">${panel.panel_number}</div>
-                            
-                            ${panel.sfx ? `<div class="manga-sfx">${panel.sfx}</div>` : ''}
-                            
-                            <div class="manga-speech-bubble">
-                                <p class="manga-dialogue">${panel.dialogue || ''}</p>
-                            </div>
-                            
-                            <div class="manga-concept-tag">
-                                <i class="fas fa-lightbulb"></i> ${panel.concept_taught || ''}
-                            </div>
+                        <div class="manga-panel-placeholder" id="manga-picture-${idx}">
+                            <div class="manga-placeholder-icon" aria-hidden="true">🎨</div>
+                            <span class="manga-picture-note">Picture on its way</span>
                         </div>
-                        
-                        <button class="manga-panel-read-btn" onclick="storyMode.readPanel(${idx})" title="Read aloud">
-                            <i class="fas fa-volume-up"></i>
+                        <div class="manga-panel-overlay">
+                            <div class="manga-panel-number">${idx + 1}</div>
+                            ${panel.sfx ? `<div class="manga-sfx">${escapeStoryText(panel.sfx)}</div>` : ''}
+                            <div class="manga-speech-bubble">
+                                <p class="manga-dialogue">${escapeStoryText(panel.dialogue)}</p>
+                            </div>
+                            ${panel.concept_taught ? `<div class="manga-concept-tag"><i class="fas fa-lightbulb" aria-hidden="true"></i> ${escapeStoryText(panel.concept_taught)}</div>` : ''}
+                        </div>
+                        <button type="button" class="manga-panel-read-btn" onclick="storyMode.readPanel(${idx})" aria-label="Read panel ${idx + 1} aloud">
+                            <i class="fas fa-volume-up" aria-hidden="true"></i>
                         </button>
                     </div>
                 </div>
@@ -113,18 +110,18 @@ class StoryModeRenderer {
                     <div class="story-mode-title-row">
                         <h2 class="story-mode-title">
                             <span class="story-mode-badge">📖 STORY MODE</span>
-                            ${this.storyTitle}
+                            ${escapeStoryText(this.storyTitle)}
                         </h2>
                         <div class="story-mode-controls">
                             <button class="story-control-btn" onclick="storyMode.readAll()" id="story-read-all-btn" title="Read entire story aloud">
                                 <i class="fas fa-play"></i> Read Aloud
                             </button>
-                            <button class="story-control-btn story-control-close" onclick="storyMode.close()" title="Return to normal mode">
-                                <i class="fas fa-times"></i>
+                            <button type="button" class="story-control-btn story-control-close" onclick="storyMode.close()" aria-label="Back to the lesson">
+                                <i class="fas fa-times" aria-hidden="true"></i>
                             </button>
                         </div>
                     </div>
-                    <p class="story-mode-subtitle">This chapter's content told through an exciting manga story! 🎌</p>
+                    <p class="story-mode-subtitle">The same lesson, told as a comic.</p>
                 </div>
                 
                 <div class="manga-grid">
@@ -141,12 +138,56 @@ class StoryModeRenderer {
 
         this.container.classList.remove('hidden');
         
-        // Animate panels in
-        setTimeout(() => {
-            document.querySelectorAll('.manga-panel').forEach(p => {
-                p.classList.add('manga-panel-visible');
-            });
-        }, 100);
+        document.querySelectorAll('.manga-panel').forEach(p => p.classList.add('manga-panel-visible'));
+    }
+
+    /**
+     * Ask the server for finished pictures every few seconds, for up to 4 minutes.
+     */
+    loadPictures(chapterId, picturesOn) {
+        this.stopPictures();
+        if (!picturesOn) {
+            this.container.querySelectorAll('.manga-picture-note').forEach(n => { n.textContent = ''; });
+            return;
+        }
+        const shown = new Set();
+        const started = Date.now();
+        const check = async () => {
+            try {
+                const response = await fetch(`/api/story-pictures/${chapterId}?have=${[...shown].join(',')}`);
+                if (!response.ok) return this.finishPictures(shown);
+                const data = await response.json();
+                for (const [index, picture] of Object.entries(data.pictures || {})) {
+                    this.showPicture(Number(index), picture);
+                    shown.add(Number(index));
+                }
+                if (data.done || Date.now() - started > 4 * 60 * 1000) return this.finishPictures(shown);
+            } catch (error) {
+                return this.finishPictures(shown);
+            }
+            this.pictureTimer = setTimeout(check, 4000);
+        };
+        check();
+    }
+
+    showPicture(index, picture) {
+        const slot = document.getElementById(`manga-picture-${index}`);
+        if (!slot || !/^[A-Za-z0-9+/=]+$/.test(picture)) return;
+        const img = document.createElement('img');
+        img.src = `data:image/png;base64,${picture}`;
+        img.alt = '';  // decorative: the panel's words carry the lesson
+        img.className = 'manga-panel-image';
+        slot.replaceWith(img);
+    }
+
+    finishPictures(shown) {
+        this.stopPictures();
+        this.container.querySelectorAll('.manga-picture-note').forEach(n => { n.textContent = ''; });
+    }
+
+    stopPictures() {
+        if (this.pictureTimer) clearTimeout(this.pictureTimer);
+        this.pictureTimer = null;
     }
 
     /**
@@ -218,7 +259,8 @@ class StoryModeRenderer {
             const el = document.querySelector(`[data-panel="${panelIdx}"]`);
             if (el) {
                 el.classList.add('manga-panel-reading');
-                el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+                const calm = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+                el.scrollIntoView({ behavior: calm ? 'auto' : 'smooth', block: 'center' });
             }
             panelIdx++;
         }, timePerPanel);
@@ -238,6 +280,7 @@ class StoryModeRenderer {
      * Close story mode, return to normal
      */
     close() {
+        this.stopPictures();
         if (this.isReading) {
             this.speechSynth.cancel();
             this.isReading = false;

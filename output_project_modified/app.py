@@ -18,7 +18,7 @@ from library import bp as library_bp, lesson_for_student, open_topic
 from utils.ai_processor import extract_text_from_pdf, generate_syllabus, process_chapter, call_llm
 from utils.tts_engine import generate_chapter_audio_stream, get_voice_for_language
 from utils.lesson_checks import LessonInvalid, clean_quiz, grade_quiz, xp_for_score
-from utils.story_generator import generate_manga_story, generate_manga_images_batch, generate_simplified_content
+from utils.story_generator import generate_manga_story, generate_manga_image, generate_simplified_content
 
 load_dotenv()
 
@@ -828,88 +828,135 @@ def results(chapter_id):
                            student_name=session.get("student_name", "Explorer"),
                            topic_id=session.get("active_topic_id", 0))
 
-# --- EMOTION & ADAPTIVE MODE ENDPOINTS ---
+# --- WEBCAM MOODS AND LESSON VIEW CHANGES ---
+
+# What the browser may record. Video never leaves the device: only these words are sent.
+MOOD_STATES = ("focused", "bored", "distracted", "stressed", "anxious")
+VIEW_EVENTS = ("switched_story", "switched_simple", "went_back")
+EMOTION_LOG_DAYS = int(os.getenv("EMOTION_LOG_DAYS", "30"))
+
 
 @app.route("/api/emotion-log", methods=["POST"])
 @learner_required
 def emotion_log():
-    """Record an emotion reading from the webcam detector."""
+    """Record a mood reading or a lesson-view change. Only for students whose parent allowed the webcam."""
     if not session.get("camera_allowed"):
         return jsonify({"error": "Webcam is not allowed for this student."}), 403
+    data = request.get_json(silent=True) or {}
+    state = data.get("emotion_state")
+    if state not in MOOD_STATES + VIEW_EVENTS:
+        return jsonify({"error": "Unknown reading."}), 400
+    confidence = data.get("confidence", 0)
+    confidence = min(1.0, max(0.0, float(confidence))) if isinstance(confidence, (int, float)) else 0.0
+    chapter_id = data.get("chapter_id")
+    chapter_id = int(chapter_id) if isinstance(chapter_id, (int, str)) and str(chapter_id).isdigit() else None
+
+    db = get_db()
+    db.execute("""INSERT INTO emotion_logs (user_id, learner_id, topic_id, chapter_id, emotion_state, confidence)
+                  VALUES (?, ?, ?, ?, ?, ?)""",
+               (session["user_id"], session["learner_id"], session.get("active_topic_id"), chapter_id, state, confidence))
+    # Keep readings only as long as reports need them.
+    db.execute("DELETE FROM emotion_logs WHERE learner_id = ? AND timestamp < datetime('now', ?)",
+               (session["learner_id"], f"-{EMOTION_LOG_DAYS} days"))
+    db.commit()
+    return jsonify({"status": "logged"})
+
+
+def _calm_story(profile):
+    profile = profile or {}
+    return any(profile.get(k) for k in ("has_anxiety", "has_autism", "sensory_sensitive"))
+
+
+# Comics whose pictures are being drawn right now, so a reload doesn't start a second drawing job.
+_drawing = set()
+_drawing_lock = threading.Lock()
+
+
+def _draw_story_images(topic_id, chapter_id):
+    """Runs in the background: draws each panel's picture and saves it as soon as it is ready."""
     try:
-        data = request.json
-        user_id = session.get("user_id")
-        topic_id = session.get("active_topic_id")
-        
-        emotion_state = data.get("emotion_state", "unknown")
-        confidence = data.get("confidence", 0)
-        chapter_id = data.get("chapter_id")
-        
-        if user_id:
-            db = get_db()
-            db.execute("""
-                INSERT INTO emotion_logs (user_id, learner_id, topic_id, chapter_id, emotion_state, confidence)
-                VALUES (?, ?, ?, ?, ?, ?)
-            """, (user_id, session["learner_id"], topic_id, chapter_id, emotion_state, confidence))
+        db = get_db()
+        row = db.execute("SELECT data_json FROM chapters WHERE topic_id = ? AND chapter_id = ?",
+                         (topic_id, chapter_id)).fetchone()
+        panels = json.loads(row["data_json"])["story_data"]["panels"] if row else []
+        for index, panel in enumerate(panels):
+            if panel.get("image_data"):
+                continue
+            image = generate_manga_image(panel.get("scene_description", ""), index + 1)
+            row = db.execute("SELECT data_json FROM chapters WHERE topic_id = ? AND chapter_id = ?",
+                             (topic_id, chapter_id)).fetchone()
+            if not row:
+                return  # lesson deleted or replaced meanwhile
+            chapter = json.loads(row["data_json"])
+            if "story_data" not in chapter:
+                return
+            chapter["story_data"]["panels"][index]["image_data"] = image
+            chapter["story_data"]["panels"][index]["image_failed"] = image is None
+            db.execute("UPDATE chapters SET data_json = ? WHERE topic_id = ? AND chapter_id = ?",
+                       (json.dumps(chapter), topic_id, chapter_id))
             db.commit()
-        
-        return jsonify({"status": "logged", "state": emotion_state})
-    except Exception as e:
-        print(f"⚠️ [EMOTION-LOG] Error: {str(e)}")
-        return jsonify({"status": "error"}), 500
+    except Exception as error:
+        app.logger.warning("drawing story pictures failed: %s", type(error).__name__)
+    finally:
+        with _drawing_lock:
+            _drawing.discard((topic_id, chapter_id))
+
+
+def _start_drawing(topic_id, chapter_id, story):
+    if not os.getenv("HUGGINGFACE_API_KEY"):
+        return
+    if all(p.get("image_data") or p.get("image_failed") for p in story["panels"]):
+        return
+    with _drawing_lock:
+        if (topic_id, chapter_id) in _drawing:
+            return
+        _drawing.add((topic_id, chapter_id))
+    threading.Thread(target=_draw_story_images, args=(topic_id, chapter_id), daemon=True).start()
+
+
+def _story_reply(story):
+    """The comic without pictures (they arrive separately), and whether more pictures are coming."""
+    panels = [{k: v for k, v in p.items() if k != "image_data"} for p in story["panels"]]
+    return {**story, "panels": panels, "pictures": "on" if os.getenv("HUGGINGFACE_API_KEY") else "off"}
 
 
 @app.route("/api/generate-story", methods=["POST"])
 @learner_required
 def api_generate_story():
-    """Generate manga-style story panels for Story Mode."""
+    """Comic version of the lesson. The text comes back in seconds; pictures are drawn in the background."""
+    data = request.get_json(silent=True) or {}
+    db = get_db()
+    row = _chapter_row(db, data.get("chapter_id"))
+    if not row:
+        return jsonify({"error": "Chapter not found"}), 404
+    chapter_id = int(data["chapter_id"])
+    chapter = json.loads(row["data_json"])
     try:
-        data = request.json
-        chapter_id = data.get("chapter_id")
-        
-        if not chapter_id:
-            return jsonify({"error": "No chapter_id provided"}), 400
-        
-        # Get chapter content from DB
-        db = get_db()
-        row = _chapter_row(db, chapter_id)
-        if not row:
-            return jsonify({"error": "Chapter not found"}), 404
-        
-        chapter = json.loads(row["data_json"])
-        
-        # --- CACHE CHECK ---
-        if "story_data" in chapter and chapter["story_data"]:
-            print(f"📖 [STORY-API] Returning CACHED manga story for chapter {chapter_id}")
-            return jsonify(chapter["story_data"])
-            
-        narration = chapter.get("narration_script", "")
-        title = chapter.get("title", "Chapter")
-        key_concepts = chapter.get("key_concepts", [])
-        
-        print(f"📖 [STORY-API] Generating manga story for chapter {chapter_id}: {title}")
-        
-        # Generate story text via Groq
-        story_data = generate_manga_story(narration, title, key_concepts)
-        
-        # Generate manga images via Hugging Face
-        panels = story_data.get("panels", [])
-        panels = generate_manga_images_batch(panels)
-        story_data["panels"] = panels
-        
-        print(f"✓ [STORY-API] Story generated with {len(panels)} panels")
-        
-        # --- SAVE TO CACHE ---
-        chapter["story_data"] = story_data
-        _save_chapter(db, chapter_id, chapter)
-        
-        return jsonify(story_data)
-        
+        if not chapter.get("story_data"):
+            chapter["story_data"] = generate_manga_story(chapter.get("narration_script", ""), chapter.get("title", "Chapter"),
+                                                         chapter.get("key_concepts", []),
+                                                         calm=_calm_story(session.get("learning_profile")))
+            _save_chapter(db, chapter_id, chapter)
     except Exception as e:
-        print(f"✗ [STORY-API] Error: {str(e)}")
-        import traceback
-        traceback.print_exc()
-        return jsonify({"error": SOMETHING_WENT_WRONG}), 500
+        app.logger.warning("comic failed: %s", e if isinstance(e, LessonInvalid) else type(e).__name__)
+        return jsonify({"error": "The comic isn't ready right now. Let's keep going with the lesson."}), 502
+    _start_drawing(session["active_topic_id"], chapter_id, chapter["story_data"])
+    return jsonify(_story_reply(chapter["story_data"]))
+
+
+@app.route("/api/story-pictures/<int:chapter_id>")
+@learner_required
+def story_pictures(chapter_id):
+    """Pictures drawn so far. ?have=0,2 skips ones the page already shows."""
+    row = _chapter_row(get_db(), chapter_id)
+    story = json.loads(row["data_json"]).get("story_data") if row else None
+    if not story:
+        return jsonify({"error": "No comic for this chapter yet."}), 404
+    have = {int(i) for i in request.args.get("have", "").split(",") if i.isdigit()}
+    pictures = {i: p["image_data"] for i, p in enumerate(story["panels"]) if p.get("image_data") and i not in have}
+    finished = all(p.get("image_data") or p.get("image_failed") for p in story["panels"])
+    drawing = (session["active_topic_id"], chapter_id) in _drawing
+    return jsonify({"pictures": pictures, "done": finished or not drawing})
 
 
 @app.route("/api/generate-simple", methods=["POST"])
@@ -1026,85 +1073,6 @@ def ask_tutor():
         # The question is never logged: students may type personal things.
         app.logger.warning("ask_tutor failed: %s", type(e).__name__)
         return jsonify({"success": False, "error": "The tutor isn't available right now. Please try again in a minute."}), 502
-
-
-# === FEATURE 3: LIVE COGNITIVE LOAD INTERVENTION ===
-
-@app.route("/api/emotion-intervention", methods=["POST"])
-@learner_required
-def emotion_intervention():
-    """Trigger mid-lesson content simplification based on sustained emotional state."""
-    if not session.get("camera_allowed"):
-        return jsonify({"error": "Webcam is not allowed for this student."}), 403
-    try:
-        data = request.json
-        state = data.get("state", "")
-        chapter_id = data.get("chapter_id")
-        topic_id = data.get("topic_id")
-        user_id = session.get("user_id")
-
-        # Log to emotion_logs regardless
-        if user_id and chapter_id:
-            db = get_db()
-            db.execute("""
-                INSERT INTO emotion_logs (user_id, learner_id, topic_id, chapter_id, emotion_state, confidence)
-                VALUES (?, ?, ?, ?, ?, ?)
-            """, (user_id, session["learner_id"], topic_id or session.get("active_topic_id"), chapter_id, state, 0.9))
-            db.commit()
-
-        # Only intervene for distress states
-        if state not in ['distressed', 'anxious', 'tired']:
-            return jsonify({"success": True, "intervention": False})
-
-        # Retrieve chapter data from DB
-        db = get_db()
-        row = _chapter_row(db, chapter_id)
-        if not row:
-            return jsonify({"success": False, "error": "Chapter not found", "intervention": False}), 404
-
-        chapter_data = json.loads(row["data_json"])
-        learning_profile = session.get("learning_profile", {})
-
-        # Generate simplified content
-        narration = chapter_data.get("narration_script", "")
-        title = chapter_data.get("title", "Chapter")
-        key_concepts = chapter_data.get("key_concepts", [])
-
-        simplified = generate_simplified_content(narration, title, key_concepts)
-
-        # Build a simplified narration string from the cards
-        simplified_narration = ""
-        if simplified and simplified.get("cards"):
-            parts = []
-            for card in simplified["cards"]:
-                parts.append(f"{card.get('emoji', '')} {card.get('heading', '')}: {card.get('content', '')}")
-            simplified_narration = "\n\n".join(parts)
-            if simplified.get("encouragement"):
-                simplified_narration += f"\n\n{simplified['encouragement']}"
-        else:
-            simplified_narration = narration[:1500]
-
-        # Determine comforting message based on state
-        messages = {
-            'distressed': "I noticed you might be feeling overwhelmed. Let me simplify things for you. 💚",
-            'anxious': "Take a deep breath. Let's make this content a bit easier to follow. 🌿",
-            'tired': "Feeling tired? Here's a gentler version of this section. Rest when you need to. 😊"
-        }
-        message = messages.get(state, "Let's take a moment and simplify things. 🌿")
-
-        print(f"🌿 [INTERVENTION] Triggered for state={state}, chapter={chapter_id}")
-        return jsonify({
-            "success": True,
-            "intervention": True,
-            "simplified_narration": simplified_narration,
-            "message": message
-        })
-
-    except Exception as e:
-        print(f"✗ [INTERVENTION] Error: {str(e)}")
-        import traceback
-        traceback.print_exc()
-        return jsonify({"success": False, "error": SOMETHING_WENT_WRONG, "intervention": False}), 500
 
 
 # === FEATURE 4: PROGRESS DNA CARD ===

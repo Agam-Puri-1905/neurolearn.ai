@@ -34,7 +34,7 @@ class NeuroLearnLearnManager {
         this.emotionDetector = null;
         this.storyRenderer = null;
         this.simpleRenderer = null;
-        this.modeSwitchCooldown = false; // Prevent rapid switching
+        this.autoSwitchPausedUntil = 0;  // After "Go back", the webcam doesn't change the view for a while
         this.storyDataCache = null;     // Cache story data after first generation
         this.simpleDataCache = null;    // Cache simple data after first generation
         
@@ -131,197 +131,82 @@ class NeuroLearnLearnManager {
             this.revealContinue();
         });
 
-        // === FEATURE 3: NEUROSUPPORT INTERVENTION LISTENER ===
-        document.addEventListener('neurosupport', (e) => {
-            const { simplified_narration, message } = e.detail;
-            console.log('🌿 [LEARN] Neurosupport event received');
-
-            // Pause audio
-            if (this.audio && !this.audio.paused) {
-                this.audio.pause();
-                this.btnPlay.innerHTML = '<i class="fas fa-play ml-1"></i>';
-            }
-
-            // Show calming overlay
-            this._showNeuroSupportOverlay(simplified_narration, message);
+        document.getElementById('mode-switch-back')?.addEventListener('click', () => this.goBack());
+        document.getElementById('mode-switch-yes')?.addEventListener('click', () => {
+            const mode = this.offeredMode;
+            this.hideModeBanner();
+            if (mode) this.autoSwitch(mode);
         });
     }
 
-    _showNeuroSupportOverlay(simplifiedNarration, message) {
-        // Remove existing overlay if any
-        const existingOverlay = document.getElementById('neurosupport-overlay');
-        if (existingOverlay) existingOverlay.remove();
-
-        const overlay = document.createElement('div');
-        overlay.id = 'neurosupport-overlay';
-        overlay.className = 'neurosupport-overlay';
-        overlay.innerHTML = `
-            <div class="neurosupport-card">
-                <div class="neurosupport-emoji">🌿</div>
-                <h3 class="neurosupport-title">Taking a moment for you</h3>
-                <p class="neurosupport-message">${message || 'Let me simplify this content to make it more comfortable for you.'}</p>
-                <div class="neurosupport-actions">
-                    <button id="neurosupport-simplify" class="neurosupport-btn neurosupport-btn-simplify">
-                        <i class="fas fa-feather-alt" style="margin-right:6px"></i> Simplify this section
-                    </button>
-                    <button id="neurosupport-continue" class="neurosupport-btn neurosupport-btn-continue">
-                        I'm okay, continue
-                    </button>
-                </div>
-            </div>
-        `;
-        document.body.appendChild(overlay);
-
-        // Simplify button
-        document.getElementById('neurosupport-simplify').addEventListener('click', () => {
-            overlay.remove();
-            this._applySimplifiedContent(simplifiedNarration);
-        });
-
-        // Continue button
-        document.getElementById('neurosupport-continue').addEventListener('click', () => {
-            overlay.remove();
-            // Resume audio
-            if (this.audio && this.audio.paused && this.audioReady) {
-                this.audio.play().catch(() => {});
-                this.btnPlay.innerHTML = '<i class="fas fa-pause"></i>';
-            }
-        });
-    }
-
-    _applySimplifiedContent(simplifiedNarration) {
-        if (!simplifiedNarration) return;
-
-        console.log('🌿 [LEARN] Applying simplified narration');
-
-        // Update the narration script in window data
-        window.chapterData.narration_script = simplifiedNarration;
-
-        // Re-parse the text display
-        this.parseScript();
-
-        // Reload audio with simplified text
-        const chapterId = window.chapterData?.chapter_id;
-        if (chapterId) {
-            // Re-stream with original voice settings
-            this.loadAudio();
-        }
-
-        // Show a brief notification
-        this.showAudioStatus('✨ Content simplified for you', 'loading');
-    }
-
-    handleEmotionChange(newState, prevState, confidence) {
-        console.log(`🧠 [MODE-SWITCH] Emotion: ${prevState} → ${newState} (${(confidence * 100).toFixed(0)}%)`);
-        
-        // Don't switch during cooldown
-        if (this.modeSwitchCooldown) {
-            console.log("⏳ [MODE-SWITCH] Cooldown active, skipping");
-            return;
-        }
-        
-        // Determine target mode
-        let targetMode = 'normal';
-        
-        if (newState === 'bored' || newState === 'distracted') {
-            targetMode = 'simple';
-        } else if (newState === 'stressed' || newState === 'anxious') {
-            targetMode = 'story';
+    // The webcam reading stayed the same for 30 seconds. Offer a different view of the lesson,
+    // never more than once per pause, and never if the student is already in another view.
+    handleEmotionChange(newState) {
+        if (this.currentMode !== 'normal' || Date.now() < this.autoSwitchPausedUntil) return;
+        const mode = (newState === 'stressed' || newState === 'anxious') ? 'story'
+            : (newState === 'bored' || newState === 'distracted') ? 'simple' : null;
+        if (!mode) return;
+        if (window.askBeforeSwitch) {
+            this.offeredMode = mode;
+            this.showModeBanner(mode === 'story' ? 'Would you like to see this part as a comic?'
+                : 'Would you like a simpler version of this part?', true);
         } else {
-            targetMode = 'normal';
-        }
-        
-        // Only switch if mode actually changed
-        if (targetMode !== this.currentMode) {
-            this.switchMode(targetMode, newState);
+            this.autoSwitch(mode);
         }
     }
 
-    async switchMode(targetMode, emotion) {
-        console.log(`🔄 [MODE-SWITCH] Switching: ${this.currentMode} → ${targetMode} (triggered by: ${emotion})`);
-        
-        // Set cooldown (30 seconds) to prevent rapid flipping
-        this.modeSwitchCooldown = true;
-        setTimeout(() => { this.modeSwitchCooldown = false; }, 30000);
-        
-        // Show notification banner
-        this.showModeBanner(targetMode, emotion);
-        
-        // Update mode indicator
+    autoSwitch(mode) {
+        this.logViewEvent(mode === 'story' ? 'switched_story' : 'switched_simple');
+        this.switchMode(mode);
+        this.showModeBanner(mode === 'story' ? "Let's try this part as a comic." : "Here's a simpler version of this part.", false);
+    }
+
+    // "Go back" or "No": back to the lesson, and the webcam leaves the view alone for 10 minutes.
+    goBack() {
+        this.hideModeBanner();
+        this.logViewEvent('went_back');
+        this.autoSwitchPausedUntil = Date.now() + 10 * 60 * 1000;
+        if (this.currentMode !== 'normal') this.switchToNormal();
+    }
+
+    logViewEvent(event) {
+        if (!window.cameraAllowed) return;
+        fetch('/api/emotion-log', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ emotion_state: event, chapter_id: window.chapterData?.chapter_id })
+        }).catch(() => {});
+    }
+
+    async switchMode(targetMode) {
+        this.hideModeBanner();
         this.updateModeIndicator(targetMode);
-        
-        switch (targetMode) {
-            case 'simple':
-                await this.switchToSimple();
-                break;
-            case 'story':
-                await this.switchToStory();
-                break;
-            default:
-                this.switchToNormal();
-                break;
-        }
-        
-        this.currentMode = targetMode;
+        if (targetMode === 'simple') await this.switchToSimple();
+        else if (targetMode === 'story') await this.switchToStory();
+        else this.switchToNormal();
+        if (targetMode !== 'normal') this.currentMode = targetMode;
     }
 
-    showModeBanner(mode, emotion) {
+    showModeBanner(message, askFirst) {
         const banner = document.getElementById('mode-switch-banner');
-        const icon = document.getElementById('mode-switch-icon');
-        const title = document.getElementById('mode-switch-title');
-        const desc = document.getElementById('mode-switch-desc');
-        
-        const configs = {
-            simple: {
-                icon: '<i class="fas fa-lightbulb"></i>',
-                title: 'Switching to Simple Mode',
-                desc: 'Making things easier and calmer for you...'
-            },
-            story: {
-                icon: '<i class="fas fa-book-open"></i>',
-                title: 'Switching to Story Mode',
-                desc: 'Let\'s learn through an exciting manga adventure!'
-            },
-            normal: {
-                icon: '<i class="fas fa-brain"></i>',
-                title: 'Back to Normal Mode',
-                desc: 'Great focus! Continuing standard learning...'
-            }
-        };
-        
-        const cfg = configs[mode] || configs.normal;
-        
-        if (icon) icon.innerHTML = cfg.icon;
-        if (title) title.textContent = cfg.title;
-        if (desc) desc.textContent = cfg.desc;
-        
+        if (!banner) return;
+        document.getElementById('mode-switch-title').textContent = message;
+        document.getElementById('mode-switch-yes').hidden = !askFirst;
+        document.getElementById('mode-switch-back').textContent = askFirst ? 'No, keep reading' : 'Go back to the lesson';
         banner.classList.remove('hidden');
-        
-        // Auto-dismiss after 5s
-        setTimeout(() => {
-            banner.classList.add('hidden');
-        }, 5000);
+    }
+
+    hideModeBanner() {
+        document.getElementById('mode-switch-banner')?.classList.add('hidden');
+        this.offeredMode = null;
     }
 
     updateModeIndicator(mode) {
         const indicator = document.getElementById('mode-indicator');
         const label = document.getElementById('mode-label');
-        
-        indicator.className = 'mode-indicator';
-        
-        switch (mode) {
-            case 'story':
-                indicator.classList.add('story-active');
-                label.textContent = 'STORY';
-                break;
-            case 'simple':
-                indicator.classList.add('simple-active');
-                label.textContent = 'SIMPLE';
-                break;
-            default:
-                label.textContent = 'NORMAL';
-                break;
-        }
+        if (!indicator || !label) return;
+        indicator.className = 'mode-indicator' + (mode === 'story' ? ' story-active' : mode === 'simple' ? ' simple-active' : '');
+        label.textContent = mode === 'story' ? 'STORY' : mode === 'simple' ? 'SIMPLE' : 'NORMAL';
     }
 
     async switchToSimple() {
@@ -406,52 +291,29 @@ class NeuroLearnLearnManager {
         // Show loading
         this.storyRenderer.showLoading();
         
-        // Fetch story content
         try {
-            // Step 1: Writing story
-            this.storyRenderer.updateLoadingStep(1);
-            
             const response = await fetch('/api/generate-story', {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({ chapter_id: window.chapterData?.chapter_id })
             });
-            
-            if (!response.ok) {
-                console.warn(`✗ [MODE] Story API returned ${response.status}`);
+            const data = await response.json().catch(() => ({}));
+            if (!response.ok || data.error) {
                 this.switchToNormal();
+                this.showAudioStatus(data.error || "The comic isn't ready right now. Let's keep going with the lesson.", 'loading');
                 return;
             }
-            
-            // Step 2: Images generating
-            this.storyRenderer.updateLoadingStep(2);
-            
-            const data = await response.json();
-            
-            if (data.error) {
-                console.error("✗ [MODE] Story generation failed:", data.error);
-                this.switchToNormal();
-                return;
-            }
-            
-            // Step 3: Assembling
-            this.storyRenderer.updateLoadingStep(3);
-            
-            // Short delay for visual feedback
-            await new Promise(r => setTimeout(r, 500));
-            
             this.storyDataCache = data;
             this.storyRenderer.render(data);
-            console.log("✓ [MODE] Story Mode active");
-            
+            this.storyRenderer.loadPictures(window.chapterData?.chapter_id, data.pictures === 'on');
         } catch (error) {
-            console.error("✗ [MODE] Story fetch error:", error);
             this.switchToNormal();
+            this.showAudioStatus("The comic isn't ready right now. Let's keep going with the lesson.", 'loading');
         }
     }
 
     switchToNormal() {
-        console.log("🧠 [MODE] Returning to Normal Mode...");
+        this.storyRenderer.stopPictures();
         
         // Show normal content
         const normalContent = document.getElementById('normal-mode-content');
