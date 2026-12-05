@@ -2,7 +2,14 @@
  * NeuroLearn AI — Simple Mode Renderer
  * Renders simplified, card-based content for bored/distracted learners
  * Large fonts, calming colors, one concept per card, step-by-step navigation
+ * All AI text is escaped before it goes into the page.
  */
+
+function escapeSimpleText(value) {
+    const div = document.createElement('div');
+    div.textContent = value == null ? '' : String(value);
+    return div.innerHTML;
+}
 
 class SimpleModeRenderer {
     constructor(containerSelector) {
@@ -55,7 +62,7 @@ class SimpleModeRenderer {
                     <div class="simple-mode-title-row">
                         <h2 class="simple-mode-title">
                             <span class="simple-mode-badge"><i class="fas fa-lightbulb" style="margin-right:4px"></i> SIMPLE MODE</span>
-                            ${this.title}
+                            ${escapeSimpleText(this.title)}
                         </h2>
                         <button class="simple-control-close" onclick="simpleMode.close()" title="Return to normal mode">
                             <i class="fas fa-times"></i>
@@ -86,7 +93,7 @@ class SimpleModeRenderer {
                 
                 <div class="simple-encouragement" id="simple-encouragement" style="display:none">
                     <div class="simple-encouragement-icon"><i class="fas fa-trophy" style="color:var(--amber);font-size:2rem;"></i></div>
-                    <p class="simple-encouragement-text">${this.encouragement}</p>
+                    <p class="simple-encouragement-text">${escapeSimpleText(this.encouragement)}</p>
                     <button class="btn-primary simple-continue-btn" onclick="simpleMode.complete()">
                         Continue Learning <i class="fas fa-arrow-right ml-2"></i>
                     </button>
@@ -114,17 +121,17 @@ class SimpleModeRenderer {
         
         // Build image block if available
         let imageHTML = '';
-        if (card.image && card.image.url) {
+        if (card.image && typeof card.image.url === 'string' && card.image.url.startsWith('https://')) {
             imageHTML = `
                 <div class="simple-card-image-wrap">
                     <img
                         class="simple-card-image"
-                        src="${card.image.url}"
-                        alt="${card.heading || 'concept image'}"
+                        src="${escapeSimpleText(card.image.url)}"
+                        alt=""
                         loading="lazy"
                         onerror="this.parentElement.style.display='none'"
                     />
-                    ${card.image.attribution ? `<span class="simple-card-img-attr">📷 ${card.image.attribution}</span>` : ''}
+                    ${card.image.attribution ? `<span class="simple-card-img-attr">📷 ${escapeSimpleText(card.image.attribution)}</span>` : ''}
                 </div>`;
         }
         
@@ -134,12 +141,12 @@ class SimpleModeRenderer {
                  style="--card-bg: ${colors.bg}; --card-border: ${colors.border}; --card-accent: ${colors.accent}">
                 <div class="simple-card-inner">
                     <div class="simple-card-emoji"><i class="fas fa-bookmark" style="font-size:2rem;color:var(--card-accent)"></i></div>
-                    <h3 class="simple-card-heading">${card.heading || 'Key Concept'}</h3>
+                    <h3 class="simple-card-heading">${escapeSimpleText(card.heading || 'Key Concept')}</h3>
                     ${imageHTML}
-                    <p class="simple-card-content">${card.content || ''}</p>
+                    <p class="simple-card-content">${escapeSimpleText(card.content)}</p>
                     <div class="simple-card-analogy">
                         <i class="fas fa-lightbulb" style="color: var(--card-accent)"></i>
-                        <span>${card.analogy || ''}</span>
+                        <span>${escapeSimpleText(card.analogy)}</span>
                     </div>
                     <div class="simple-card-counter">
                         ${index + 1} / ${this.cards.length}
