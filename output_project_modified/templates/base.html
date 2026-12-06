@@ -3,130 +3,88 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>NeuroLearn AI — Every Mind Learns Differently</title>
-    <meta name="description" content="NeuroLearn AI adapts to every mind. Personalized, neuro-informed learning for ADHD, Dyslexia, and more.">
-    
-    <!-- Fonts -->
-    <link rel="stylesheet" href="{{ url_for('static', filename='css/styles.css') }}">
-    
-    <!-- Tailwind CDN -->
-    <script src="https://cdn.tailwindcss.com"></script>
-    <script>
-        tailwind.config = {
-            theme: {
-                extend: {
-                    colors: {
-                        coral: '#E8505B',
-                        amber: '#F0A030',
-                        indigo: '#5B52E0',
-                        teal: '#2DB5A8',
-                        rose: '#E8505B',
-                        emerald: '#27AE60',
-                        gold: '#F0A030',
-                        lavender: '#8B7FE8',
-                        violet: '#5B52E0',
-                        cyan: '#2DB5A8',
-                    }
-                }
-            }
-        }
-    </script>
+    <title>{% block title %}NeuroLearn: lessons that adapt to how each student learns{% endblock %}</title>
+    <meta name="description" content="{% block description %}NeuroLearn adapts each lesson to how a student learns, including students with ADHD, dyslexia, autism and anxiety.{% endblock %}">
 
-    <!-- External Utilities -->
-    <script src="https://cdn.jsdelivr.net/npm/mermaid@10.6.1/dist/mermaid.min.js"></script>
-    <script src="https://cdn.jsdelivr.net/npm/tone@14.8.49/build/Tone.js"></script>
-    <script src="https://cdn.jsdelivr.net/npm/canvas-confetti@1.6.0/dist/confetti.browser.min.js"></script>
-    <script src="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/js/all.min.js"></script>
-    
-    <!-- Theme & Accessibility Init -->
+    <link rel="preload" href="{{ url_for('static', filename='fonts/atkinson-hyperlegible-latin-400-normal.woff2') }}" as="font" type="font/woff2" crossorigin>
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/styles.css') }}">
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/tailwind.css') }}">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+
+    <!-- Theme and reading settings, applied before the page draws so nothing flickers -->
     <script>
-        (function() {
-            const theme = localStorage.getItem('neurolearn_theme') || 'light';
-            document.documentElement.setAttribute('data-theme', theme);
+        (function () {
+            const root = document.documentElement;
+            root.setAttribute('data-theme', localStorage.getItem('neurolearn_theme') || 'light');
             const settings = JSON.parse(localStorage.getItem('neurolearn_accessibility') || '{}');
-            if (settings.high_contrast) document.documentElement.classList.add('high-contrast');
-            if (settings.reduce_motion) document.documentElement.classList.add('reduce-motion');
-            if (settings.font_scale) document.documentElement.style.setProperty('--font-scale', settings.font_scale);
+            if (settings.high_contrast) root.classList.add('high-contrast');
+            if (settings.reduce_motion) root.classList.add('reduce-motion');
+            if (settings.text_size) root.style.fontSize = settings.text_size + '%';
         })();
     </script>
 
-    <!-- NeuroLearn Profile Injection for Accessibility Engine -->
     <script>
     window.NEURO_PROFILE = {{ session.get('learning_profile', {}) | tojson | safe }};
     </script>
     <script src="{{ url_for('static', filename='js/accessibility_engine.js') }}"></script>
     <script>
-    document.addEventListener('DOMContentLoaded', function() {
+    document.addEventListener('DOMContentLoaded', function () {
         if (window.NEURO_PROFILE && Object.keys(window.NEURO_PROFILE).length > 0) {
-            const engine = new AccessibilityEngine(window.NEURO_PROFILE);
-            engine.init();
+            new AccessibilityEngine(window.NEURO_PROFILE).init();
         }
     });
     </script>
+    {% block head %}{% endblock %}
 </head>
-<body class="min-h-screen" style="background-color: var(--bg-primary); color: var(--text-primary);">
+<body class="min-h-screen">
+    <a href="#main" class="skip-link">Skip to main content</a>
 
-    <!-- Navigation Header -->
-    <nav class="sticky top-0 z-50 m-3 md:m-4 px-5 md:px-6 py-3 md:py-4 flex items-center justify-between"
-         style="background: var(--bg-secondary); border: 1px solid var(--border-glass); border-radius: 14px; box-shadow: var(--shadow-sm);">
-        <a href="/" class="text-xl md:text-2xl font-bold font-heading tracking-tighter flex items-center gap-2" id="nav-logo">
-            <span class="w-8 h-8 rounded-lg flex items-center justify-center text-sm text-white"
-                  style="background: var(--indigo);">
-                <i class="fas fa-brain"></i>
-            </span>
-            <span class="text-gradient">NEUROLEARN</span>
+    <nav class="site-nav" aria-label="Main">
+        <a href="/" class="site-logo" id="nav-logo">
+            <span class="site-logo-mark" aria-hidden="true"><i class="fas fa-leaf"></i></span>
+            <span>NeuroLearn</span>
         </a>
-        
-        <div class="flex items-center gap-3 md:gap-4">
-            <!-- Theme Toggle -->
-            <button id="theme-toggle" class="theme-toggle" title="Toggle theme">
-                <i class="fas fa-moon" id="theme-icon"></i>
+
+        <div class="flex items-center gap-3 md:gap-4 flex-wrap justify-end">
+            <button type="button" id="theme-toggle" class="theme-toggle" aria-label="Dark theme" aria-pressed="false">
+                <i class="fas fa-moon" id="theme-icon" aria-hidden="true"></i>
             </button>
 
             {% if session.get('learner_id') %}
-                <div class="hidden md:flex items-center gap-2 px-3 py-1.5 rounded-lg" style="background: var(--bg-tertiary); border: 1px solid var(--border-glass);">
-                    <span class="text-[10px] font-semibold uppercase tracking-wider" style="color: var(--text-muted);">STUDENT</span>
-                    <span class="text-sm font-semibold">{{ session['student_name'] }}</span>
-                </div>
-                <div class="flex items-center gap-1.5 px-3 py-1.5 rounded-lg" style="background: var(--amber-glow); border: 1px solid rgba(240,160,48,0.15);">
-                    <i class="fas fa-bolt text-xs" style="color: var(--amber);"></i>
-                    <span class="text-xs font-bold" style="color: var(--amber);">{{ session.get('total_xp', 0) }} XP</span>
-                </div>
-                <a href="/dashboard" class="text-sm hover:opacity-80 transition-opacity font-medium" style="color: var(--indigo);" id="nav-dashboard">
-                    <i class="fas fa-th-large mr-1" aria-hidden="true"></i><span class="hidden md:inline">My topics</span>
-                </a>
+                <span class="nav-chip hidden md:inline-flex">
+                    <span class="nav-chip-label">Student</span>
+                    <span class="font-semibold">{{ session['student_name'] }}</span>
+                </span>
+                <span class="nav-chip nav-chip-reward" title="Points earned">
+                    <i class="fas fa-star text-xs" aria-hidden="true"></i>
+                    <span class="font-semibold">{{ session.get('total_xp', 0) }} XP</span>
+                </span>
+                <a href="/dashboard" class="nav-link nav-link-main" id="nav-dashboard">My topics</a>
                 {% if session.get('locked') %}
-                    <a href="{{ url_for('accounts.unlock') }}" class="text-sm font-medium" style="color: var(--text-secondary);" id="nav-exit-student-mode">Exit student mode</a>
+                    <a href="{{ url_for('accounts.unlock') }}" class="nav-link" id="nav-exit-student-mode">Exit student mode</a>
                 {% else %}
-                    <a href="/logout" class="text-sm" style="color: var(--text-secondary);" id="nav-logout">Sign out</a>
+                    <a href="/logout" class="nav-link" id="nav-logout">Sign out</a>
                 {% endif %}
             {% elif session.get('user_id') %}
                 {% if session.get('user_type') in ('parent', 'teacher') %}
-                    <a href="{{ url_for('accounts.students') }}" class="text-sm font-medium" style="color: var(--indigo);" id="nav-students">My students</a>
+                    <a href="{{ url_for('accounts.students') }}" class="nav-link nav-link-main" id="nav-students">My students</a>
                 {% endif %}
                 {% if session.get('is_reviewer') %}
-                    <a href="{{ url_for('library.review_list') }}" class="text-sm font-medium" style="color: var(--indigo);" id="nav-review">Review lessons</a>
+                    <a href="{{ url_for('library.review_list') }}" class="nav-link nav-link-main" id="nav-review">Review lessons</a>
                 {% endif %}
-                <a href="/logout" class="text-sm" style="color: var(--text-secondary);" id="nav-logout">Sign out</a>
+                <a href="/logout" class="nav-link" id="nav-logout">Sign out</a>
             {% else %}
-                <a href="{{ url_for('accounts.login') }}" class="text-sm hover:opacity-80 transition-opacity font-medium" style="color: var(--text-secondary);" id="nav-signin">
-                    <i class="fas fa-sign-in-alt mr-1" aria-hidden="true"></i> Sign In
-                </a>
-                <a href="{{ url_for('accounts.signup') }}" class="px-4 py-2 text-xs font-bold rounded-lg text-white" id="nav-signup"
-                   style="background: var(--indigo); border: 1px solid var(--indigo);">
-                    <i class="fas fa-user-plus mr-1" aria-hidden="true"></i> Sign Up
-                </a>
+                <a href="{{ url_for('accounts.login') }}" class="nav-link" id="nav-signin">Sign in</a>
+                <a href="{{ url_for('accounts.signup') }}" class="btn-primary nav-signup" id="nav-signup">Sign up</a>
             {% endif %}
         </div>
     </nav>
 
-    <main class="container mx-auto px-4 pb-20">
+    <main id="main" class="container mx-auto px-4 pb-24" tabindex="-1">
         {% with messages = get_flashed_messages() %}
           {% if messages %}
             {% for message in messages %}
-              <div class="glass p-4 mb-6 rounded-xl text-center animate-slide-up" style="border-color: rgba(232,80,91,0.2); background: var(--coral-glow);">
-                {{ message }}
-              </div>
+              <div class="flash-message" role="status">{{ message }}</div>
             {% endfor %}
           {% endif %}
         {% endwith %}
@@ -134,87 +92,92 @@
         {% block content %}{% endblock %}
     </main>
 
-    <!-- Accessibility Toolbar -->
-    <div id="accessibility-toolbar" class="fixed bottom-6 right-6 z-[1000]">
-        <div id="accessibility-panel" class="glass p-6 mb-4 w-72 shadow-2xl opacity-0 translate-y-4 pointer-events-none transition-all duration-300">
-            <h4 class="font-heading mb-4 text-center border-b pb-2 font-bold" style="border-color: var(--border-glass);">Accessibility</h4>
-            
+    <!-- Reading settings: theme contrast, motion and text size -->
+    <div class="fixed bottom-6 right-6 z-[1000] flex flex-col items-end gap-3">
+        <div id="accessibility-panel" class="glass p-5 w-72" hidden>
+            <h2 class="text-base font-bold mb-4">Reading settings</h2>
             <div class="space-y-4">
-                <div class="flex items-center justify-between">
-                    <span class="text-sm" style="color: var(--text-secondary);">High Contrast</span>
-                    <button id="toggle-contrast" class="w-10 h-6 rounded-full relative transition-colors" style="background: var(--border-glass);">
-                        <div class="w-4 h-4 rounded-full absolute left-1 top-1 transition-transform" style="background: var(--text-secondary);"></div>
-                    </button>
+                <div class="flex items-center justify-between gap-3">
+                    <span id="label-contrast">High contrast</span>
+                    <button type="button" id="toggle-contrast" class="setting-switch" role="switch" aria-checked="false" aria-labelledby="label-contrast"><span></span></button>
                 </div>
-                
-                <div class="flex items-center justify-between">
-                    <span class="text-sm" style="color: var(--text-secondary);">Reduced Motion</span>
-                    <button id="toggle-motion" class="w-10 h-6 rounded-full relative transition-colors" style="background: var(--border-glass);">
-                        <div class="w-4 h-4 rounded-full absolute left-1 top-1 transition-transform" style="background: var(--text-secondary);"></div>
-                    </button>
+                <div class="flex items-center justify-between gap-3">
+                    <span id="label-motion">Less movement</span>
+                    <button type="button" id="toggle-motion" class="setting-switch" role="switch" aria-checked="false" aria-labelledby="label-motion"><span></span></button>
                 </div>
-                
-                <div class="space-y-2">
-                    <span class="text-sm block text-center" style="color: var(--text-secondary);">Reading Support</span>
-                    <div class="flex justify-center gap-2">
-                        <button class="px-3 py-1 rounded border text-xs" style="background: var(--bg-tertiary); border-color: var(--border-glass);">A-</button>
-                        <button class="px-3 py-1 rounded border text-xs" style="background: var(--bg-tertiary); border-color: var(--border-glass);">Default</button>
-                        <button class="px-3 py-1 rounded border text-xs" style="background: var(--bg-tertiary); border-color: var(--border-glass);">A+</button>
+                <div>
+                    <span id="label-size" class="block mb-2">Text size</span>
+                    <div class="flex gap-2" role="group" aria-labelledby="label-size">
+                        <button type="button" class="btn-secondary text-size-btn" data-size="100">Normal</button>
+                        <button type="button" class="btn-secondary text-size-btn" data-size="112.5">Large</button>
+                        <button type="button" class="btn-secondary text-size-btn" data-size="125">Larger</button>
                     </div>
                 </div>
             </div>
         </div>
-        
-        <button id="acc-trigger" class="acc-btn" title="Accessibility Menu">
-            <i class="fas fa-universal-access text-lg"></i>
+        <button type="button" id="acc-trigger" class="acc-btn" aria-label="Reading settings" aria-expanded="false" aria-controls="accessibility-panel">
+            <i class="fas fa-universal-access text-lg" aria-hidden="true"></i>
         </button>
     </div>
 
-    <!-- Scripts -->
     <script>
-        // Theme Toggle
-        const themeToggle = document.getElementById('theme-toggle');
-        const themeIcon = document.getElementById('theme-icon');
-        
-        function updateThemeIcon() {
-            const current = document.documentElement.getAttribute('data-theme');
-            themeIcon.className = current === 'dark' ? 'fas fa-sun' : 'fas fa-moon';
-        }
-        updateThemeIcon();
-        
-        themeToggle.onclick = () => {
-            const current = document.documentElement.getAttribute('data-theme');
-            const next = current === 'dark' ? 'light' : 'dark';
-            document.documentElement.setAttribute('data-theme', next);
-            localStorage.setItem('neurolearn_theme', next);
-            updateThemeIcon();
-        };
+        (function () {
+            const root = document.documentElement;
+            const read = () => JSON.parse(localStorage.getItem('neurolearn_accessibility') || '{}');
+            const save = (key, value) => {
+                const settings = read();
+                settings[key] = value;
+                localStorage.setItem('neurolearn_accessibility', JSON.stringify(settings));
+            };
 
-        // Accessibility Panel Toggle
-        const trigger = document.getElementById('acc-trigger');
-        const panel = document.getElementById('accessibility-panel');
-        trigger.onclick = () => {
-            panel.classList.toggle('opacity-0');
-            panel.classList.toggle('translate-y-4');
-            panel.classList.toggle('pointer-events-none');
-        };
+            const themeToggle = document.getElementById('theme-toggle');
+            const showTheme = () => {
+                const dark = root.getAttribute('data-theme') === 'dark';
+                themeToggle.setAttribute('aria-pressed', String(dark));
+                document.getElementById('theme-icon').className = dark ? 'fas fa-sun' : 'fas fa-moon';
+            };
+            showTheme();
+            themeToggle.addEventListener('click', () => {
+                const next = root.getAttribute('data-theme') === 'dark' ? 'light' : 'dark';
+                root.setAttribute('data-theme', next);
+                localStorage.setItem('neurolearn_theme', next);
+                showTheme();
+            });
 
-        // Contrast Toggle
-        const contrastBtn = document.getElementById('toggle-contrast');
-        contrastBtn.onclick = () => {
-            const isSet = document.documentElement.classList.toggle('high-contrast');
-            updateAccSetting('high_contrast', isSet);
-            contrastBtn.querySelector('div').style.transform = isSet ? 'translateX(1rem)' : 'translateX(0)';
-            contrastBtn.style.background = isSet ? 'var(--indigo)' : '';
-        };
+            const panel = document.getElementById('accessibility-panel');
+            const trigger = document.getElementById('acc-trigger');
+            trigger.addEventListener('click', () => {
+                panel.hidden = !panel.hidden;
+                trigger.setAttribute('aria-expanded', String(!panel.hidden));
+            });
+            document.addEventListener('keydown', (e) => {
+                if (e.key === 'Escape' && !panel.hidden) { panel.hidden = true; trigger.setAttribute('aria-expanded', 'false'); trigger.focus(); }
+            });
 
-        function updateAccSetting(key, val) {
-            const settings = JSON.parse(localStorage.getItem('neurolearn_accessibility') || '{}');
-            settings[key] = val;
-            localStorage.setItem('neurolearn_accessibility', JSON.stringify(settings));
-        }
+            [['toggle-contrast', 'high-contrast', 'high_contrast'], ['toggle-motion', 'reduce-motion', 'reduce_motion']].forEach(([id, cls, key]) => {
+                const button = document.getElementById(id);
+                button.setAttribute('aria-checked', String(root.classList.contains(cls)));
+                button.addEventListener('click', () => {
+                    const on = root.classList.toggle(cls);
+                    button.setAttribute('aria-checked', String(on));
+                    save(key, on);
+                });
+            });
+
+            const sizeButtons = document.querySelectorAll('.text-size-btn');
+            const showSize = () => {
+                const current = String(read().text_size || 100);
+                sizeButtons.forEach(b => b.setAttribute('aria-pressed', String(b.dataset.size === current)));
+            };
+            showSize();
+            sizeButtons.forEach(b => b.addEventListener('click', () => {
+                root.style.fontSize = b.dataset.size + '%';
+                save('text_size', Number(b.dataset.size));
+                showSize();
+            }));
+        })();
     </script>
-    
+
     {% block scripts %}{% endblock %}
 </body>
 </html>

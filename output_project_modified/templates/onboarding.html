@@ -1,275 +1,151 @@
 {% extends "base.html" %}
+{% block title %}Set up your lesson | NeuroLearn{% endblock %}
+{% macro choice(group, value, label, icon='', checked=false, hint='') %}
+<label class="block cursor-pointer">
+    <input type="radio" name="{{ group }}" value="{{ value }}" class="sr-only peer" {{ 'checked' if checked }}>
+    <span class="choice-card">
+        {% if icon %}<span class="text-2xl" aria-hidden="true">{{ icon }}</span>{% endif %}
+        <span>
+            <span class="block font-semibold">{{ label }}</span>
+            {% if hint %}<span class="block text-ink-2">{{ hint }}</span>{% endif %}
+        </span>
+    </span>
+</label>
+{% endmacro %}
 {% block content %}
-<div class="max-w-4xl mx-auto pt-8">
-    <!-- Progress Dots -->
-    <div class="flex justify-center gap-4 mb-12">
-        <div id="dot-1" class="w-3 h-3 rounded-full transition-all duration-300" style="background: #FF6B6B; box-shadow: 0 0 10px rgba(255,107,107,0.3);"></div>
-        <div id="dot-2" class="w-3 h-3 rounded-full transition-all duration-300" style="background: rgba(255,255,255,0.08);"></div>
-        <div id="dot-3" class="w-3 h-3 rounded-full transition-all duration-300" style="background: rgba(255,255,255,0.08);"></div>
-    </div>
+<form id="onboarding-form" class="max-w-3xl mx-auto pt-8 pb-16" novalidate>
+    <h1 class="text-center font-heading font-bold text-lg mb-1">Set up your lesson</h1>
+    <p class="text-center text-ink-2 mb-6" aria-live="polite">Step <span id="step-number">1</span> of 3</p>
 
-    <div class="relative overflow-hidden min-h-[500px]">
-        
-        <!-- Step 1: Name -->
-        <div id="step-1" class="wizard-step flex flex-col items-center justify-center p-8 text-center transition-all duration-500">
-            <h2 class="text-4xl font-bold font-heading mb-8">What should we call you?</h2>
-            <div class="relative w-full max-w-md">
-                <input type="text" id="student-name" value="{{ name }}" 
-                       class="w-full bg-transparent text-4xl text-center py-4 outline-none transition-all font-heading placeholder-white/20"
-                       style="border-bottom: 2px solid rgba(255,255,255,0.15);"
-                       onfocus="this.style.borderBottomColor='#FF6B6B'" onblur="this.style.borderBottomColor='rgba(255,255,255,0.15)'"
-                       placeholder="Enter Your Name">
-                <p class="text-sm mt-12" style="color: #9B96B0;">This is how your AI tutor will address you throughout the journey.</p>
-            </div>
-            <button onclick="nextStep(2)" class="btn-primary mt-12 px-12 py-4">
-                Next <i class="fas fa-chevron-right ml-2 text-xs"></i>
-            </button>
+    <!-- Step 1: name -->
+    <section id="step-1" class="wizard-step glass p-6 md:p-10" aria-labelledby="step-1-title">
+        <h2 id="step-1-title" class="text-2xl md:text-3xl font-bold font-heading mb-2" tabindex="-1">What should we call you?</h2>
+        <p class="text-ink-2 mb-6">Your tutor will use this name in your lessons.</p>
+        <label for="student-name" class="block font-semibold mb-2">Your name</label>
+        <input type="text" id="student-name" value="{{ name }}" maxlength="40" autocomplete="given-name"
+               class="field-input text-lg" aria-describedby="name-error">
+        <p id="name-error" class="text-error mt-2 hidden"></p>
+        <div class="flex justify-end mt-8">
+            <button type="button" class="btn-primary px-8 py-3" data-go="2">Next <i class="fas fa-arrow-right ml-2" aria-hidden="true"></i></button>
         </div>
+    </section>
 
-        <!-- Step 2: Cognitive Style -->
-        <div id="step-2" class="wizard-step hidden opacity-0 translate-x-12 flex flex-col items-center p-8 transition-all duration-500">
-            <h2 class="text-3xl font-bold font-heading mb-10 text-center">How do you want to learn today?</h2>
-            
-            <div class="grid md:grid-cols-2 gap-8 w-full max-w-4xl">
-                <button onclick="selectStyle('focus')" class="style-card glass group p-8 text-left transition-all hover:scale-[1.02] overflow-hidden relative" id="card-focus">
-                    <div class="absolute inset-0 opacity-0 group-hover:opacity-100 transition-opacity" style="background: rgba(108,99,255,0.04);"></div>
-                    <div class="relative z-10">
-                        <div class="flex items-center gap-4 mb-6">
-                            <span class="text-4xl">⚓</span>
-                            <h3 class="text-2xl font-bold font-heading">Focus Mode</h3>
-                        </div>
-                        <p class="text-xs font-bold uppercase tracking-widest mb-4" style="color: #6C63FF;">Structured • Calm • Deep Dives</p>
-                        <p class="text-sm leading-relaxed" style="color: #9B96B0;">Perfect for complex topics. Your AI tutor speaks in rich, metaphorical prose at a measured pace.</p>
-                    </div>
-                </button>
-
-                <button onclick="selectStyle('energy')" class="style-card glass group p-8 text-left transition-all hover:scale-[1.02] overflow-hidden relative" id="card-energy">
-                    <div class="absolute inset-0 opacity-0 group-hover:opacity-100 transition-opacity" style="background: rgba(78,205,196,0.04);"></div>
-                    <div class="relative z-10">
-                        <div class="flex items-center gap-4 mb-6">
-                            <span class="text-4xl">⚡</span>
-                            <h3 class="text-2xl font-bold font-heading">Energy Mode</h3>
-                        </div>
-                        <p class="text-xs font-bold uppercase tracking-widest mb-4" style="color: #4ECDC4;">Fast • Punchy • Hyped Up</p>
-                        <p class="text-sm leading-relaxed" style="color: #9B96B0;">Turbocharge your learning. Your AI tutor speaks with rhythm and drive — like a hype coach.</p>
-                    </div>
-                </button>
-            </div>
-            
-            <div class="flex gap-4 mt-12 w-full max-w-4xl">
-                <button onclick="nextStep(1)" class="btn-secondary px-8">Back</button>
-                <button onclick="nextStep(3)" class="btn-primary flex-1 py-4" id="btn-next-2" disabled>Continued Choosing Style...</button>
-            </div>
+    <!-- Step 2: style -->
+    <section id="step-2" class="wizard-step glass p-6 md:p-10" aria-labelledby="step-2-title" hidden>
+        <h2 id="step-2-title" class="text-2xl md:text-3xl font-bold font-heading mb-6" tabindex="-1">How would you like to learn today?</h2>
+        <fieldset class="grid md:grid-cols-2 gap-4">
+            <legend class="sr-only">Learning style</legend>
+            {{ choice('style', 'focus', 'Calm and detailed', '⚓', true, 'A steady pace with more explanation. Good for tricky topics.') }}
+            {{ choice('style', 'energy', 'Quick and lively', '⚡', false, 'Shorter sentences and a faster, upbeat voice.') }}
+        </fieldset>
+        <div class="flex justify-between gap-3 mt-8">
+            <button type="button" class="btn-secondary px-6 py-3" data-go="1">Back</button>
+            <button type="button" class="btn-primary px-8 py-3" data-go="3">Next <i class="fas fa-arrow-right ml-2" aria-hidden="true"></i></button>
         </div>
+    </section>
 
-        <!-- Step 3: Expression & Voice -->
-        <div id="step-3" class="wizard-step hidden opacity-0 translate-x-12 flex flex-col items-center p-8 transition-all duration-500">
-            <h2 class="text-3xl font-bold font-heading mb-12 text-center">Finalizing Your Experience</h2>
-            
-            <div class="grid md:grid-cols-2 gap-12 w-full max-w-4xl">
-                <div class="space-y-6">
-                    <label class="text-xs font-bold uppercase tracking-widest" style="color: #FF6B6B;">Your Narrator's Voice</label>
-                    <div class="grid grid-cols-2 gap-4">
-                        <label class="cursor-pointer">
-                            <input type="radio" name="voice" value="standard_female" checked class="hidden peer">
-                            <div class="glass p-3 text-center peer-checked:bg-indigo/10 transition-all flex flex-col items-center justify-center h-full"
-                                 style="border-color: rgba(255,255,255,0.06);">
-                                <i class="fas fa-venus text-xl mb-1"></i>
-                                <p class="text-xs font-bold leading-tight">Standard<br>Female</p>
-                            </div>
-                        </label>
-                        <label class="cursor-pointer">
-                            <input type="radio" name="voice" value="standard_male" class="hidden peer">
-                            <div class="glass p-3 text-center peer-checked:bg-indigo/10 transition-all flex flex-col items-center justify-center h-full"
-                                 style="border-color: rgba(255,255,255,0.06);">
-                                <i class="fas fa-mars text-xl mb-1"></i>
-                                <p class="text-xs font-bold leading-tight">Standard<br>Male</p>
-                            </div>
-                        </label>
-                        <label class="cursor-pointer">
-                            <input type="radio" name="voice" value="fun_female" class="hidden peer">
-                            <div class="glass p-3 text-center peer-checked:bg-indigo/10 transition-all flex flex-col items-center justify-center h-full"
-                                 style="border-color: rgba(255,255,255,0.06);">
-                                <span class="text-xl mb-1 block">✨</span>
-                                <p class="text-xs font-bold leading-tight">Energetic<br>Female</p>
-                            </div>
-                        </label>
-                        <label class="cursor-pointer">
-                            <input type="radio" name="voice" value="fun_male" class="hidden peer">
-                            <div class="glass p-3 text-center peer-checked:bg-indigo/10 transition-all flex flex-col items-center justify-center h-full"
-                                 style="border-color: rgba(255,255,255,0.06);">
-                                <span class="text-xl mb-1 block">⚡</span>
-                                <p class="text-xs font-bold leading-tight">Energetic<br>Male</p>
-                            </div>
-                        </label>
-                    </div>
-                </div>
+    <!-- Step 3: voice, mood, language -->
+    <section id="step-3" class="wizard-step glass p-6 md:p-10" aria-labelledby="step-3-title" hidden>
+        <h2 id="step-3-title" class="text-2xl md:text-3xl font-bold font-heading mb-6" tabindex="-1">A few last choices</h2>
 
-                <div class="space-y-6">
-                    <label class="text-xs font-bold uppercase tracking-widest" style="color: #4ECDC4;">How are you feeling?</label>
-                    <div class="grid grid-cols-2 gap-4">
-                        <label class="cursor-pointer">
-                            <input type="radio" name="emotion" value="great" checked class="hidden peer">
-                            <div class="glass p-3 text-center transition-all" style="border-color: rgba(255,255,255,0.06);">
-                                <span class="text-2xl mb-1 block">😄</span>
-                                <p class="text-[10px] font-bold uppercase">Great</p>
-                            </div>
-                        </label>
-                        <label class="cursor-pointer">
-                            <input type="radio" name="emotion" value="okay" class="hidden peer">
-                            <div class="glass p-3 text-center transition-all" style="border-color: rgba(255,255,255,0.06);">
-                                <span class="text-2xl mb-1 block">😐</span>
-                                <p class="text-[10px] font-bold uppercase">Okay</p>
-                            </div>
-                        </label>
-                        <label class="cursor-pointer">
-                            <input type="radio" name="emotion" value="tired" class="hidden peer">
-                            <div class="glass p-3 text-center transition-all" style="border-color: rgba(255,255,255,0.06);">
-                                <span class="text-2xl mb-1 block">😴</span>
-                                <p class="text-[10px] font-bold uppercase">Tired</p>
-                            </div>
-                        </label>
-                        <label class="cursor-pointer">
-                            <input type="radio" name="emotion" value="anxious" class="hidden peer">
-                            <div class="glass p-3 text-center transition-all" style="border-color: rgba(255,255,255,0.06);">
-                                <span class="text-2xl mb-1 block">😰</span>
-                                <p class="text-[10px] font-bold uppercase">Anxious</p>
-                            </div>
-                        </label>
-                    </div>
-                </div>
-
-                <!-- Language Selection -->
-                <div class="space-y-6 md:col-span-2">
-                    <label class="text-xs font-bold uppercase tracking-widest" style="color: #2ED573;">Language of Learning</label>
-                    <div class="flex flex-wrap gap-3">
-                        <label class="cursor-pointer">
-                            <input type="radio" name="preferred_language" value="en" checked class="hidden peer">
-                            <div class="glass px-5 py-2 text-center transition-all rounded-full" style="border-color: rgba(255,255,255,0.06);">
-                                <p class="text-xs font-bold">English</p>
-                            </div>
-                        </label>
-                        <label class="cursor-pointer">
-                            <input type="radio" name="preferred_language" value="hi" class="hidden peer">
-                            <div class="glass px-5 py-2 text-center transition-all rounded-full" style="border-color: rgba(255,255,255,0.06);">
-                                <p class="text-xs font-bold">हिंदी</p>
-                            </div>
-                        </label>
-                        <label class="cursor-pointer">
-                            <input type="radio" name="preferred_language" value="mr" class="hidden peer">
-                            <div class="glass px-5 py-2 text-center transition-all rounded-full" style="border-color: rgba(255,255,255,0.06);">
-                                <p class="text-xs font-bold">मराठी</p>
-                            </div>
-                        </label>
-                        <label class="cursor-pointer">
-                            <input type="radio" name="preferred_language" value="ta" class="hidden peer">
-                            <div class="glass px-5 py-2 text-center transition-all rounded-full" style="border-color: rgba(255,255,255,0.06);">
-                                <p class="text-xs font-bold">தமிழ்</p>
-                            </div>
-                        </label>
-                        <label class="cursor-pointer">
-                            <input type="radio" name="preferred_language" value="te" class="hidden peer">
-                            <div class="glass px-5 py-2 text-center transition-all rounded-full" style="border-color: rgba(255,255,255,0.06);">
-                                <p class="text-xs font-bold">తెలుగు</p>
-                            </div>
-                        </label>
-                    </div>
-                </div>
+        <fieldset class="mb-8">
+            <legend class="font-semibold mb-3">Who should read the lesson to you?</legend>
+            <div class="grid grid-cols-2 gap-3">
+                {{ choice('voice', 'standard_female', 'Calm female voice', '', true) }}
+                {{ choice('voice', 'standard_male', 'Calm male voice') }}
+                {{ choice('voice', 'fun_female', 'Lively female voice') }}
+                {{ choice('voice', 'fun_male', 'Lively male voice') }}
             </div>
-            
-            <div class="flex gap-4 mt-16 w-full max-w-4xl">
-                <button onclick="nextStep(2)" class="btn-secondary px-8">Back</button>
-                <button onclick="startProcessing()" class="btn-primary flex-1 py-4 text-xl">
-                    Let's Build Your Course →
-                </button>
+        </fieldset>
+
+        <fieldset class="mb-8">
+            <legend class="font-semibold mb-1">How are you feeling right now?</legend>
+            <p class="text-ink-2 mb-3">This changes the pace of today's lesson. It isn't shared with anyone.</p>
+            <div class="grid grid-cols-2 gap-3">
+                {{ choice('emotion', 'great', 'Great', '😄') }}
+                {{ choice('emotion', 'okay', 'Okay', '🙂', true) }}
+                {{ choice('emotion', 'tired', 'Tired', '😴') }}
+                {{ choice('emotion', 'anxious', 'Worried', '😟') }}
             </div>
+        </fieldset>
+
+        <fieldset>
+            <legend class="font-semibold mb-3">Lesson language</legend>
+            <div class="grid grid-cols-2 sm:grid-cols-3 gap-3">
+                {{ choice('preferred_language', 'en', 'English', '', true) }}
+                {{ choice('preferred_language', 'hi', 'हिंदी (Hindi)') }}
+                {{ choice('preferred_language', 'mr', 'मराठी (Marathi)') }}
+                {{ choice('preferred_language', 'ta', 'தமிழ் (Tamil)') }}
+                {{ choice('preferred_language', 'te', 'తెలుగు (Telugu)') }}
+            </div>
+        </fieldset>
+
+        <p id="submit-error" class="text-error mt-6 hidden" role="alert"></p>
+        <div class="flex justify-between gap-3 mt-8">
+            <button type="button" class="btn-secondary px-6 py-3" data-go="2">Back</button>
+            <button type="submit" id="start-btn" class="btn-primary px-8 py-3">Make my lesson <i class="fas fa-arrow-right ml-2" aria-hidden="true"></i></button>
         </div>
-    </div>
-</div>
-
-<style>
-    .wizard-step.hidden { display: none; }
-    .style-card.active {
-        border-color: #6C63FF !important;
-        box-shadow: 0 4px 30px rgba(108, 99, 255, 0.15);
-        background: rgba(108, 99, 255, 0.04);
-    }
-    .style-card.active#card-energy {
-        border-color: #4ECDC4 !important;
-        box-shadow: 0 4px 30px rgba(78, 205, 196, 0.15);
-        background: rgba(78, 205, 196, 0.04);
-    }
-    .peer:checked + div {
-        border-color: #6C63FF !important;
-        background: rgba(108, 99, 255, 0.06);
-    }
-</style>
+    </section>
+</form>
 {% endblock %}
 
 {% block scripts %}
 <script>
-    let currentStep = 1;
-    let selectedStyle = null;
+    (function () {
+        const form = document.getElementById('onboarding-form');
+        const nameInput = document.getElementById('student-name');
+        const nameError = document.getElementById('name-error');
 
-    function nextStep(step) {
-        if (currentStep === 1 && !document.getElementById('student-name').value.trim()) {
-            alert("Please enter your name first!");
-            return;
+        function nameIsOk() {
+            const ok = nameInput.value.trim().length > 0;
+            nameError.textContent = ok ? '' : 'Please type your name so your tutor knows what to call you.';
+            nameError.classList.toggle('hidden', ok);
+            nameInput.setAttribute('aria-invalid', String(!ok));
+            if (!ok) nameInput.focus();
+            return ok;
         }
 
-        const currentEl = document.getElementById(`step-${currentStep}`);
-        currentEl.classList.add('opacity-0', 'translate-x-[-12px]');
-        setTimeout(() => {
-            currentEl.classList.add('hidden');
-            const nextEl = document.getElementById(`step-${step}`);
-            nextEl.classList.remove('hidden');
-            setTimeout(() => {
-                nextEl.classList.remove('opacity-0', 'translate-x-12');
-                currentStep = step;
-                updateDots();
-            }, 10);
-        }, 300);
-    }
+        function showStep(step) {
+            document.querySelectorAll('.wizard-step').forEach(s => { s.hidden = s.id !== `step-${step}`; });
+            document.getElementById('step-number').textContent = step;
+            document.getElementById(`step-${step}-title`).focus();
+        }
 
-    function updateDots() {
-        for (let i = 1; i <= 3; i++) {
-            const dot = document.getElementById(`dot-${i}`);
-            if (i <= currentStep) {
-                dot.style.background = '#FF6B6B';
-                dot.style.boxShadow = '0 0 10px rgba(255,107,107,0.3)';
-            } else {
-                dot.style.background = 'rgba(255,255,255,0.08)';
-                dot.style.boxShadow = 'none';
+        form.querySelectorAll('[data-go]').forEach(button => button.addEventListener('click', () => {
+            const step = Number(button.dataset.go);
+            if (step > 1 && !nameIsOk()) { showStep(1); nameIsOk(); return; }
+            showStep(step);
+        }));
+
+        form.addEventListener('submit', async (e) => {
+            e.preventDefault();
+            if (!nameIsOk()) { showStep(1); nameIsOk(); return; }
+            const button = document.getElementById('start-btn');
+            const error = document.getElementById('submit-error');
+            const picked = (name) => form.querySelector(`input[name="${name}"]:checked`)?.value;
+            button.disabled = true;
+            error.classList.add('hidden');
+            try {
+                const response = await fetch('/onboarding', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({
+                        name: nameInput.value.trim(),
+                        style: picked('style'),
+                        voice: picked('voice'),
+                        emotion: picked('emotion'),
+                        preferred_language: picked('preferred_language'),
+                    })
+                });
+                const result = await response.json().catch(() => ({}));
+                if (response.ok && result.redirect) { window.location.href = result.redirect; return; }
+                error.textContent = result.error || 'Something went wrong. Please try again.';
+            } catch (err) {
+                error.textContent = "We couldn't reach NeuroLearn. Check your internet connection and try again.";
             }
-        }
-    }
-
-    function selectStyle(style) {
-        selectedStyle = style;
-        document.querySelectorAll('.style-card').forEach(c => c.classList.remove('active'));
-        document.getElementById(`card-${style}`).classList.add('active');
-        
-        const btn = document.getElementById('btn-next-2');
-        btn.disabled = false;
-        btn.textContent = `Continue with ${style.toUpperCase()} Mode →`;
-    }
-
-    async function startProcessing() {
-        const payload = {
-            name: document.getElementById('student-name').value,
-            style: selectedStyle,
-            voice: document.querySelector('input[name="voice"]:checked').value,
-            emotion: document.querySelector('input[name="emotion"]:checked').value,
-            preferred_language: document.querySelector('input[name="preferred_language"]:checked')?.value || 'en'
-        };
-
-        const response = await fetch('/onboarding', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify(payload)
+            error.classList.remove('hidden');
+            button.disabled = false;
         });
-        const result = await response.json();
-        if (result.redirect) window.location.href = result.redirect;
-    }
+    })();
 </script>
 {% endblock %}

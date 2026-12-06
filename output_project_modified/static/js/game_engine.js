@@ -1,6 +1,8 @@
-// Generate game_engine.js from the NeuroLearn AI spec. 
-// Write complete, production-ready code. 
-// Every function fully implemented. 
+// Chapter games drawn on a canvas. Colours come from the page's palette (light, dark or
+// high contrast), so they are read from the CSS variables rather than written here.
+
+const GAME_FONT = "'Atkinson Hyperlegible', system-ui, sans-serif";
+const GAME_HEADING_FONT = "'Lexend', system-ui, sans-serif";
 
 class NeuroLearnGameEngine {
     constructor(canvasId) {
@@ -26,78 +28,54 @@ class NeuroLearnGameEngine {
         this.offsetX = 0;
         this.offsetY = 0;
 
-        // Visuals (Design System)
-        this.colors = {
-            bg: '#0a0a0f',
-            violet: '#7c3aed',
-            cyan: '#06b6d4',
-            amber: '#f59e0b',
-            emerald: '#10b981',
-            rose: '#f43f5e',
-            cardBg: 'rgba(255, 255, 255, 0.04)',
-            cardHover: 'rgba(255, 255, 255, 0.12)',
-            text: '#f1f5f9'
-        };
+        this.readColors();
+        // Pick up the new palette when the student changes theme or contrast
+        new MutationObserver(() => this.readColors())
+            .observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme', 'class'] });
 
         this.init();
     }
 
+    readColors() {
+        const css = getComputedStyle(document.documentElement);
+        const v = (name) => css.getPropertyValue(name).trim();
+        this.colors = {
+            ink: v('--ink'), ink2: v('--ink-2'), ink3: v('--ink-3'),
+            surface: v('--surface'), surface2: v('--surface-2'),
+            primary: v('--primary'), onPrimary: v('--on-primary'),
+            success: v('--success'), error: v('--error'),
+        };
+    }
+
     init() {
-        console.log("🎮 [GAME-INIT] Initializing game engine...");
-        console.log("   - Game Type:", this.type);
-        console.log("   - Game Data:", this.rawData);
-        
-        // Validate that we have data
+        const loader = document.getElementById('loader');
+        if (loader) loader.classList.add('hidden');
+
         if (!this.rawData || !Array.isArray(this.rawData) || this.rawData.length === 0) {
-            console.warn("⚠️ [GAME-INIT] No game data available!");
-            this.showErrorState("Game data is empty or missing");
+            this.showErrorState();
             return;
         }
-        
+
         this.canvas.width = this.width;
         this.canvas.height = this.height;
         this.setupGame();
-        
-        // Mouse Events - use the correct method names
-        this.canvas.onmousedown = (e) => this.onDown(e);
-        this.canvas.onmousemove = (e) => this.onMove(e);
-        this.canvas.onmouseup = (e) => this.onUp(e);
-        
-        // Alternative event listener setup (backup)
-        this.canvas.addEventListener('mousedown', this.onDown?.bind(this));
-        this.canvas.addEventListener('mousemove', this.onMove?.bind(this));
-        this.canvas.addEventListener('mouseup', this.onUp?.bind(this));
-        
-        // Touch Events
-        this.canvas.addEventListener('touchstart', (e) => this.onDown?.(this.touchToMouse(e)), {passive: false});
-        this.canvas.addEventListener('touchmove', (e) => this.onMove?.(this.touchToMouse(e)), {passive: false});
-        this.canvas.addEventListener('touchend', (e) => this.onUp?.(e), {passive: false});
 
-        // Hide loader
-        const loader = document.getElementById('loader');
-        if (loader) loader.classList.add('hidden');
-        
+        // One set of handlers each for mouse and touch (adding both twice made every click count double)
+        this.canvas.addEventListener('mousedown', (e) => this.onDown(e));
+        this.canvas.addEventListener('mousemove', (e) => this.onMove(e));
+        this.canvas.addEventListener('mouseup', (e) => this.onUp(e));
+        this.canvas.addEventListener('touchstart', (e) => this.onDown(this.touchToMouse(e)), {passive: false});
+        this.canvas.addEventListener('touchmove', (e) => this.onMove(this.touchToMouse(e)), {passive: false});
+        this.canvas.addEventListener('touchend', (e) => this.onUp(e), {passive: false});
+
         this.loop();
-        console.log("✓ [GAME-INIT] Game initialized successfully");
     }
 
-    showErrorState(message) {
-        console.error("❌ [GAME] Error:", message);
-        this.ctx.fillStyle = '#0d0d1a';
-        this.ctx.fillRect(0, 0, this.width, this.height);
-        
-        this.ctx.fillStyle = '#f43f5e';
-        this.ctx.font = 'bold 32px Inter';
-        this.ctx.textAlign = 'center';
-        this.ctx.fillText('❌ Game Error', this.width/2, this.height/2 - 40);
-        
-        this.ctx.fillStyle = '#cbd5e1';
-        this.ctx.font = '18px Inter';
-        this.ctx.fillText(message, this.width/2, this.height/2 + 20);
-        
-        this.ctx.fillStyle = '#94a3b8';
-        this.ctx.font = '16px Inter';
-        this.ctx.fillText('Try refreshing the page', this.width/2, this.height/2 + 60);
+    showErrorState() {
+        const box = document.getElementById('game-message');
+        box.textContent = "This game isn't ready for this chapter. You can go straight to the quiz.";
+        box.classList.remove('hidden');
+        this.canvas.hidden = true;
     }
 
     touchToMouse(e) {
@@ -149,17 +127,15 @@ class NeuroLearnGameEngine {
                     id: it.correct_zone || it.id, type: 'label', text: it.label,
                     x: 100 + i * 150, y: 420, w: 140, h: 40,
                     isDragging: false, snapZone: null, correct: false,
-                    accent: it.hint_color || this.colors.violet
+                    accent: 'primary'
                 });
             });
         }
         else if (this.type === 'true_false_blitz') {
-            this.state = { currIdx: 0, timer: 30, streak: 0 };
-            this.items.push({ id: 'true', type: 'btn', text: '✓ TRUE', x: 100, y: 350, w: 280, h: 80, color: this.colors.cyan });
-            this.items.push({ id: 'false', type: 'btn', text: '✗ FALSE', x: 420, y: 350, w: 280, h: 80, color: this.colors.rose });
-            this.timerInterval = setInterval(() => {
-                if (!this.completed && this.state.timer > 0) this.state.timer--;
-            }, 1000);
+            // No clock here: the old countdown did nothing when it reached zero and only added pressure
+            this.state = { currIdx: 0, streak: 0 };
+            this.items.push({ id: 'true', type: 'btn', text: '✓ True', x: 100, y: 350, w: 280, h: 80, fill: 'primary' });
+            this.items.push({ id: 'false', type: 'btn', text: '✗ False', x: 420, y: 350, w: 280, h: 80, fill: 'error' });
         }
         else if (this.type === 'concept_connect') {
             this.state = { currDraw: null };
@@ -224,7 +200,7 @@ class NeuroLearnGameEngine {
                     w: 180, 
                     h: 60,
                     isDragging: false, snapZone: null, correct: false,
-                    accent: this.colors.emerald
+                    accent: 'success'
                 });
             });
         }
@@ -288,7 +264,7 @@ class NeuroLearnGameEngine {
             if (target && target.pairId === this.state.currDraw.start.pairId) {
                 this.state.currDraw.start.connectedTo = target;
                 target.connectedTo = this.state.currDraw.start;
-                this.lines.push({ n1: this.state.currDraw.start, n2: target, color: this.colors.emerald });
+                this.lines.push({ n1: this.state.currDraw.start, n2: target });
                 this.checkWin();
             }
             this.state.currDraw = null;
@@ -315,26 +291,24 @@ class NeuroLearnGameEngine {
         const curr = this.rawData[this.state.currIdx];
         const isCorrect = choice === curr.answer;
         
+        this.state.lastRight = isCorrect;
         if (isCorrect) {
             this.state.streak++;
-            this.state.feedbackMsg = 'CORRECT!';
-            this.state.feedbackColor = this.colors.emerald;
+            this.state.feedbackMsg = 'Correct';
             this.spawnConfetti(this.mouseX, this.mouseY);
         } else {
             this.state.streak = 0;
-            this.state.feedbackMsg = 'INCORRECT';
-            this.state.feedbackColor = this.colors.rose;
+            this.state.feedbackMsg = 'Not quite';
         }
-        
-        // Show feedback for 1.5s then move on
+
+        // Show feedback, then move on (longer when there is an explanation to read)
         setTimeout(() => {
             this.state.feedbackMsg = null;
             this.state.currIdx++;
-            this.state.timer = 15;
             if (this.state.currIdx >= this.rawData.length) {
                 this.triggerWin();
             }
-        }, 1500);
+        }, isCorrect ? 1500 : 4000);
     }
 
     checkWin() {
@@ -357,7 +331,7 @@ class NeuroLearnGameEngine {
         this.completed = true;
         const overlay = document.getElementById('game-overlay');
         overlay.classList.remove('opacity-0', 'pointer-events-none', 'scale-95');
-        confetti({ particleCount: 150, spread: 70, origin: { y: 0.6 } });
+        celebrate({ particleCount: 150, spread: 70, origin: { y: 0.6 } });
     }
 
     loop() {
@@ -368,94 +342,85 @@ class NeuroLearnGameEngine {
 
     draw() {
         const ctx = this.ctx;
-        
-        // Draw Zones
+        const c = this.colors;
+        ctx.textAlign = 'center';
+
+        // Drop zones
         this.zones.forEach(z => {
-            ctx.setLineDash([5, 5]);
-            ctx.strokeStyle = this.colors.border_glass || 'rgba(255,255,255,0.1)';
+            ctx.setLineDash([6, 6]);
+            ctx.lineWidth = 2;
+            ctx.strokeStyle = c.ink3;
             ctx.strokeRect(z.x, z.y, z.w, z.h);
             ctx.setLineDash([]);
             if (z.label) {
-                ctx.fillStyle = this.colors.cyan;
-                ctx.font = '12px Inter';
-                ctx.textAlign = 'center';
+                ctx.fillStyle = c.ink2;
+                ctx.font = `15px ${GAME_FONT}`;
                 ctx.fillText(z.label, z.x + z.w/2, z.y - 10);
             }
         });
 
-        // Draw Lines
+        // Lines between matched ideas
         this.lines.forEach(l => {
             ctx.beginPath();
             ctx.moveTo(l.n1.x, l.n1.y); ctx.lineTo(l.n2.x, l.n2.y);
-            ctx.strokeStyle = l.color; ctx.lineWidth = 3; ctx.stroke();
+            ctx.strokeStyle = c.success; ctx.lineWidth = 3; ctx.stroke();
         });
         if (this.state && this.state.currDraw) {
             ctx.beginPath();
             ctx.moveTo(this.state.currDraw.start.x, this.state.currDraw.start.y);
             ctx.lineTo(this.state.currDraw.x, this.state.currDraw.y);
-            ctx.strokeStyle = this.colors.violet; ctx.lineWidth = 2; ctx.setLineDash([5,5]); ctx.stroke(); ctx.setLineDash([]);
+            ctx.strokeStyle = c.primary; ctx.lineWidth = 2; ctx.setLineDash([6, 6]); ctx.stroke(); ctx.setLineDash([]);
         }
 
-        // Draw Blitz
+        // True or false
         if (this.type === 'true_false_blitz' && !this.completed) {
-            const curr = this.rawData && this.rawData[this.state.currIdx];
-            if (!curr) {
-                ctx.fillStyle = '#f43f5e';
-                ctx.font = 'bold 24px Inter';
-                ctx.textAlign = 'center';
-                ctx.fillText('❌ No statements loaded', 400, 180);
-                return;
-            }
-            
+            const curr = this.rawData[this.state.currIdx];
+            if (!curr) return;
+
             if (this.state.feedbackMsg) {
-                // Show feedback text overlay instead of question
-                ctx.fillStyle = this.state.feedbackColor;
-                ctx.font = 'bold 48px Space Grotesk';
-                ctx.textAlign = 'center';
-                ctx.shadowBlur = 20;
-                ctx.shadowColor = this.state.feedbackColor;
-                ctx.fillText(this.state.feedbackMsg, 400, 180);
-                if (!this.state.feedbackMsg.includes("CORRECT!")) {
-                    ctx.font = '16px Inter';
-                    ctx.shadowBlur = 0;
-                    ctx.fillStyle = '#cbd5e1';
-                    this.wrapText(ctx, curr.explanation || "Review the material.", 400, 240, 500, 24);
+                ctx.fillStyle = this.state.lastRight ? c.success : c.error;
+                ctx.font = `bold 40px ${GAME_HEADING_FONT}`;
+                ctx.fillText(this.state.feedbackMsg, 400, 160);
+                if (!this.state.lastRight) {
+                    ctx.font = `18px ${GAME_FONT}`;
+                    ctx.fillStyle = c.ink;
+                    this.wrapText(ctx, curr.explanation || 'Look back at the lesson for this one.', 400, 240, 560, 26);
                 }
-                ctx.shadowBlur = 0;
             } else {
-                ctx.fillStyle = '#fff'; ctx.font = '24px Space Grotesk'; ctx.textAlign = 'center';
-                this.wrapText(ctx, curr.statement || "Statement not available", 400, 180, 600, 30);
+                ctx.fillStyle = c.ink; ctx.font = `24px ${GAME_HEADING_FONT}`;
+                this.wrapText(ctx, curr.statement || '', 400, 180, 600, 32);
             }
-            
-            ctx.fillStyle = this.colors.amber; ctx.font = '16px Inter';
-            ctx.fillText(`Time: ${this.state.timer}s | Streak: ${this.state.streak}`, 400, 50);
+
+            ctx.fillStyle = c.ink2; ctx.font = `16px ${GAME_FONT}`;
+            ctx.fillText(`Statement ${this.state.currIdx + 1} of ${this.rawData.length}  ·  ${this.state.streak} right in a row`, 400, 50);
         }
 
-        // Draw Code Drop Question
+        // Code question
         if (this.type === 'code_drop' && !this.completed) {
-            ctx.fillStyle = '#fff'; ctx.font = '20px Space Grotesk'; ctx.textAlign = 'center';
-            this.wrapText(ctx, this.state.currentQuestion || "Drag the correct code:", 400, 80, 600, 30);
+            ctx.fillStyle = c.ink; ctx.font = `20px ${GAME_HEADING_FONT}`;
+            this.wrapText(ctx, this.state.currentQuestion || 'Drag the correct code:', 400, 80, 600, 30);
         }
 
-        // Draw Items
+        // Cards, letters, buttons and dots
         this.items.forEach(it => {
             if (it.type.includes('node')) {
                 ctx.beginPath(); ctx.arc(it.x, it.y, it.r, 0, Math.PI*2);
-                ctx.fillStyle = it.connectedTo ? this.colors.emerald : this.colors.violet;
-                ctx.fill(); ctx.strokeStyle = '#fff'; ctx.lineWidth = 2; ctx.stroke();
-                ctx.fillStyle = '#fff'; ctx.font = '14px Inter';
+                ctx.fillStyle = it.connectedTo ? c.success : c.primary;
+                ctx.fill(); ctx.strokeStyle = c.surface; ctx.lineWidth = 2; ctx.stroke();
+                ctx.fillStyle = c.ink; ctx.font = `15px ${GAME_FONT}`;
                 ctx.textAlign = it.type === 'node_L' ? 'right' : 'left';
                 ctx.fillText(it.text, it.x + (it.type === 'node_L' ? -30 : 30), it.y + 5);
+                ctx.textAlign = 'center';
                 return;
             }
 
-            ctx.fillStyle = it.color || this.colors.cardBg;
-            if (it.isDragging) ctx.shadowBlur = 15; ctx.shadowColor = this.colors.violet;
+            ctx.fillStyle = it.fill ? c[it.fill] : (it.isDragging ? c.surface2 : c.surface);
             this.roundRect(ctx, it.x, it.y, it.w, it.h, 10); ctx.fill();
-            ctx.strokeStyle = it.accent || this.colors.violet; ctx.lineWidth = 1; ctx.stroke();
-            ctx.shadowBlur = 0;
-            
-            ctx.fillStyle = '#fff'; ctx.font = '14px Inter'; ctx.textAlign = 'center';
+            ctx.strokeStyle = it.fill ? c[it.fill] : c[it.accent || 'primary'];
+            ctx.lineWidth = it.isDragging ? 3 : 2; ctx.stroke();
+
+            ctx.fillStyle = it.fill ? c.onPrimary : c.ink;
+            ctx.font = it.type === 'btn' ? `bold 22px ${GAME_HEADING_FONT}` : `15px ${GAME_FONT}`;
             this.wrapText(ctx, it.text, it.x + it.w/2, it.y + it.h/2 + 5, it.w - 10, 18);
         });
     }
@@ -481,7 +446,7 @@ class NeuroLearnGameEngine {
     }
 
     spawnConfetti(x, y) {
-        confetti({ particleCount: 40, spread: 50, origin: { x: x / window.innerWidth, y: y / window.innerHeight } });
+        celebrate({ particleCount: 40, spread: 50, origin: { x: x / window.innerWidth, y: y / window.innerHeight } });
     }
 }
 

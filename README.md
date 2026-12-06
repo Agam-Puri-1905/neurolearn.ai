@@ -22,6 +22,20 @@ cp .env.example .env        # then fill in SECRET_KEY, the AI keys and the email
 
 Tests use a temporary database and fake AI and email, so they cost nothing and need no keys.
 
+## Styles
+
+The look ("Calm Paper") is defined once as colour variables at the top of `static/css/styles.css`
+(light, dark and high-contrast). Pages use Tailwind classes such as `text-ink-2` or `bg-primary-soft`,
+compiled into `static/css/tailwind.css`. After changing a template, rebuild it:
+
+```
+tools/tailwindcss.exe -i static/css/tailwind.input.css -o static/css/tailwind.css --minify
+```
+
+`tools/tailwindcss.exe` is the standalone Tailwind v3.4.17 compiler for Windows (not stored in git; download
+`tailwindcss-windows-x64.exe` from the Tailwind v3.4.17 GitHub release and rename it). Do not use hex colours
+in pages: use the palette names, so dark mode and high contrast keep working.
+
 ## Database
 
 The app updates the database itself when it starts. By hand:

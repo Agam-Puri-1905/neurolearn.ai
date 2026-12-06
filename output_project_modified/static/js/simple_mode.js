@@ -109,15 +109,10 @@ class SimpleModeRenderer {
      * Render a single card
      */
     _renderCard(card, index) {
-        const colorMap = {
-            violet: { bg: 'rgba(124, 58, 237, 0.08)', border: 'rgba(124, 58, 237, 0.3)', accent: '#7c3aed' },
-            cyan: { bg: 'rgba(6, 182, 212, 0.08)', border: 'rgba(6, 182, 212, 0.3)', accent: '#06b6d4' },
-            amber: { bg: 'rgba(245, 158, 11, 0.08)', border: 'rgba(245, 158, 11, 0.3)', accent: '#f59e0b' },
-            emerald: { bg: 'rgba(16, 185, 129, 0.08)', border: 'rgba(16, 185, 129, 0.3)', accent: '#10b981' },
-            rose: { bg: 'rgba(244, 63, 94, 0.08)', border: 'rgba(244, 63, 94, 0.3)', accent: '#f43f5e' }
-        };
-        
-        const colors = colorMap[card.color_hint] || colorMap.violet;
+        // The AI suggests a colour per card; it is mapped onto the calm palette (red is never used here).
+        const palette = (name) => ({ bg: `var(--${name}-soft)`, border: `var(--${name})`, accent: `var(--${name})` });
+        const colorMap = { violet: 'primary', cyan: 'primary', amber: 'reward', emerald: 'success', rose: 'info' };
+        const colors = palette(colorMap[card.color_hint] || 'primary');
         
         // Build image block if available
         let imageHTML = '';

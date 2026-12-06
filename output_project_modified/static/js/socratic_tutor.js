@@ -22,7 +22,6 @@ class SocraticTutor {
         this._buildUI();
         this._setupEvents();
         this._setupVoiceInput();
-        console.log('💬 [TUTOR] Socratic Tutor initialized');
     }
 
     _buildUI() {
@@ -30,43 +29,48 @@ class SocraticTutor {
         const fab = document.createElement('button');
         fab.id = 'socratic-fab';
         fab.className = 'socratic-fab';
-        fab.innerHTML = '<i class="fas fa-question"></i>';
-        fab.title = 'Ask your AI Tutor';
+        fab.type = 'button';
+        fab.innerHTML = '<i class="fas fa-question" aria-hidden="true"></i>';
+        fab.setAttribute('aria-label', 'Ask the tutor a question');
+        fab.setAttribute('aria-expanded', 'false');
+        fab.setAttribute('aria-controls', 'socratic-panel');
         document.body.appendChild(fab);
 
         // Chat Panel
         const panel = document.createElement('div');
         panel.id = 'socratic-panel';
         panel.className = 'socratic-panel socratic-panel-hidden';
+        panel.setAttribute('role', 'dialog');
+        panel.setAttribute('aria-label', 'Tutor chat');
         panel.innerHTML = `
             <div class="socratic-header">
                 <div class="socratic-header-info">
-                    <span class="socratic-avatar">🏛️</span>
+                    <span class="socratic-avatar" aria-hidden="true">🏛️</span>
                     <div>
                         <h4 class="socratic-title">Socrates</h4>
                         <span class="socratic-subtitle">Your AI Tutor</span>
                     </div>
                 </div>
-                <button id="socratic-close" class="socratic-close-btn">
-                    <i class="fas fa-times"></i>
+                <button type="button" id="socratic-close" class="socratic-close-btn" aria-label="Close the tutor">
+                    <i class="fas fa-times" aria-hidden="true"></i>
                 </button>
             </div>
-            <div id="socratic-messages" class="socratic-messages">
+            <div id="socratic-messages" class="socratic-messages" aria-live="polite">
                 <div class="socratic-bubble socratic-bubble-tutor">
                     <p>Hello! 👋 I'm Socrates, your learning guide. Ask me anything about this chapter and I'll help you understand it better!</p>
                 </div>
             </div>
             <div id="socratic-limit-banner" class="socratic-limit-banner hidden">
-                <span>🎓</span>
+                <span aria-hidden="true">🎓</span>
                 <p>Great session! You've asked great questions. Move on to the game to test your knowledge!</p>
             </div>
             <div id="socratic-input-area" class="socratic-input-area">
                 <input type="text" id="socratic-input" class="socratic-input" placeholder="Ask a question..." aria-label="Ask the tutor a question" maxlength="300" autocomplete="off">
-                <button id="socratic-mic" class="socratic-mic-btn" title="Voice input">
-                    <i class="fas fa-microphone"></i>
+                <button type="button" id="socratic-mic" class="socratic-mic-btn" aria-label="Ask by voice">
+                    <i class="fas fa-microphone" aria-hidden="true"></i>
                 </button>
-                <button id="socratic-send" class="socratic-send-btn" title="Send">
-                    <i class="fas fa-paper-plane"></i>
+                <button type="button" id="socratic-send" class="socratic-send-btn" aria-label="Send question">
+                    <i class="fas fa-paper-plane" aria-hidden="true"></i>
                 </button>
             </div>
         `;
@@ -145,13 +149,14 @@ class SocraticTutor {
         this.isOpen = !this.isOpen;
         if (this.isOpen) {
             this.panel.classList.remove('socratic-panel-hidden');
-            this.fab.classList.add('socratic-fab-active');
-            this.fab.innerHTML = '<i class="fas fa-times"></i>';
-            setTimeout(() => this.inputField.focus(), 300);
+            this.fab.innerHTML = '<i class="fas fa-times" aria-hidden="true"></i>';
+            this.fab.setAttribute('aria-expanded', 'true');
+            this.inputField.focus();
         } else {
             this.panel.classList.add('socratic-panel-hidden');
-            this.fab.classList.remove('socratic-fab-active');
-            this.fab.innerHTML = '<i class="fas fa-question"></i>';
+            this.fab.innerHTML = '<i class="fas fa-question" aria-hidden="true"></i>';
+            this.fab.setAttribute('aria-expanded', 'false');
+            this.fab.focus();
         }
     }
 
@@ -193,13 +198,10 @@ class SocraticTutor {
             
             // Graceful error handling for network/parsing issues
             if (error instanceof SyntaxError) {
-                console.error('💬 [TUTOR] Response parse error:', error.message);
                 this.renderBubble('Oops! Invalid response format. Please try again.', 'tutor');
             } else if (error instanceof TypeError) {
-                console.error('💬 [TUTOR] Network error:', error.message);
                 this.renderBubble('Connection lost. Please check your internet and try again.', 'tutor');
             } else {
-                console.error('💬 [TUTOR] Error:', error);
                 this.renderBubble('Oops! Something went wrong. Please try again.', 'tutor');
             }
         }

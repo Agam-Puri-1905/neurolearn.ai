@@ -43,11 +43,8 @@ class EmotionDetector {
 
     async init(containerSelector = '#emotion-detector-container') {
         try {
-            console.log('🎥 [EMOTION] Initializing emotion detector...');
-
             this.containerElement = document.querySelector(containerSelector);
             if (!this.containerElement) {
-                console.error('✗ [EMOTION] Container not found:', containerSelector);
                 return false;
             }
 
@@ -67,11 +64,9 @@ class EmotionDetector {
 
             if (this.onReady) this.onReady();
 
-            console.log('✓ [EMOTION] Emotion detector initialized successfully');
             return true;
 
         } catch (error) {
-            console.error('✗ [EMOTION] Initialization failed:', error);
             this._showStatus('unavailable');
             return false;
         }
@@ -96,7 +91,6 @@ class EmotionDetector {
 
     async _loadModels() {
         const MODEL_URL = 'https://cdn.jsdelivr.net/npm/@vladmandic/face-api@1.7.12/model/';
-        console.log('📦 [EMOTION] Loading face detection models...');
 
         await Promise.all([
             faceapi.nets.tinyFaceDetector.loadFromUri(MODEL_URL),
@@ -105,11 +99,9 @@ class EmotionDetector {
             faceapi.nets.faceLandmark68TinyNet.loadFromUri(MODEL_URL)
         ]);
 
-        console.log('✓ [EMOTION] Models loaded successfully');
     }
 
     async _startCamera() {
-        console.log('📷 [EMOTION] Requesting camera access...');
         try {
             this.stream = await navigator.mediaDevices.getUserMedia({
                 video: { width: { ideal: 320 }, height: { ideal: 240 }, facingMode: 'user', frameRate: { ideal: 15 } },
@@ -121,7 +113,6 @@ class EmotionDetector {
                 this.videoElement.onloadedmetadata = () => resolve();
             });
         } catch (error) {
-            console.warn('⚠️ [EMOTION] Camera access denied or unavailable:', error.message);
             throw new Error(`Camera unavailable: ${error.message}`);
         }
     }
@@ -149,7 +140,7 @@ class EmotionDetector {
                     this._updateState('away', 0);
                 }
             } catch (error) {
-                console.warn('⚠️ [EMOTION] Detection error:', error.message);
+                // One unreadable frame: skip it and try again next second
             }
         }, 1000);
     }
@@ -309,7 +300,7 @@ class EmotionDetector {
                 body: JSON.stringify(payload)
             });
         } catch (error) {
-            console.warn('⚠️ [EMOTION] Log failed:', error.message);
+            // Offline: this reading is dropped. Nothing on screen depends on it.
         }
     }
 
@@ -335,7 +326,6 @@ class EmotionDetector {
             this.videoElement.srcObject = null;
         }
 
-        console.log('⏹️ [EMOTION] Detector stopped');
     }
 
     async restart() {
@@ -346,9 +336,7 @@ class EmotionDetector {
             this._startLogging();
             this.isRunning = true;
             this._showStatus('on');
-            console.log('▶️ [EMOTION] Detector restarted');
         } catch (error) {
-            console.error('✗ [EMOTION] Restart failed:', error);
             this._showStatus('unavailable');
         }
     }

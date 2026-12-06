@@ -1,84 +1,67 @@
 {% extends "base.html" %}
+{% block title %}Practice game: {{ chapter.title }} | NeuroLearn{% endblock %}
+{% set instructions = {
+    'sequence_sort': 'Drag the cards into the right order.',
+    'label_match': 'Drag each label onto the box it belongs to.',
+    'true_false_blitz': 'Read each statement, then choose True or False.',
+    'concept_connect': 'Drag from a dot on the left to the dot on the right that matches it.',
+    'word_builder': 'Drag the letters into the boxes to spell the word.',
+    'code_drop': 'Drag the correct piece of code into the box.',
+} %}
 {% block content %}
-<div class="max-w-6xl mx-auto pt-4 animate-slide-up">
-    <!-- Header -->
-    <div class="flex items-center justify-between mb-6">
-        <a href="/learn/{{ chapter.chapter_id }}" class="text-xs hover:text-white transition-colors" style="color: #5E5877;"><i class="fas fa-arrow-left mr-2"></i> REVIEW CHAPTER</a>
-        
-        <div class="flex-1 flex justify-center gap-12">
-            <div class="text-center">
-                <span class="text-[10px] font-bold uppercase tracking-widest block" style="color: #5E5877;">Accuracy</span>
-                <span id="score-display" class="text-xl font-bold">100%</span>
-            </div>
-            <div class="text-center">
-                <span class="text-[10px] font-bold uppercase tracking-widest block" style="color: #5E5877;">Potential XP</span>
-                <span class="text-xl font-bold" style="color: #FFB347;">⚡ {{ chapter.xp_reward }}</span>
-            </div>
-        </div>
-
-        <div class="arcs-strip !mb-0 !gap-2">
-            <div class="arcs-item" title="Attention">A</div>
-            <div class="arcs-item" title="Relevance">R</div>
-            <div class="arcs-item active" title="Confidence">C</div>
-            <div class="arcs-item" title="Satisfaction">S</div>
-        </div>
+<div class="max-w-5xl mx-auto pt-6 animate-slide-up">
+    <div class="flex flex-wrap items-center justify-between gap-3 mb-6">
+        <a href="/learn/{{ chapter.chapter_id }}" class="btn-secondary px-4 py-2">
+            <i class="fas fa-arrow-left mr-2" aria-hidden="true"></i> Back to the lesson
+        </a>
+        <a href="/quiz/{{ chapter.chapter_id }}" class="nav-link">Skip to the quiz</a>
     </div>
 
-    <!-- Game Card -->
-    <div class="glass relative p-8 min-h-[600px] flex flex-col items-center">
-        <div class="mb-8 text-center">
-            <h2 id="game-title" class="text-3xl font-bold font-heading mb-2" style="color: #4ECDC4;">{{ chapter.game_title }}</h2>
-            <p id="game-instruction" class="italic" style="color: #9B96B0;">Analyze and execute the task below.</p>
+    <section class="glass p-4 md:p-8 flex flex-col items-center">
+        <div class="mb-6 text-center">
+            <p class="text-ink-2 mb-1">Practice game</p>
+            <h1 id="game-title" class="text-2xl md:text-3xl font-bold font-heading mb-2">{{ chapter.game_title }}</h1>
+            <p id="game-instruction" class="text-ink-2">{{ instructions.get(chapter.game_type, 'Follow the steps in the game below.') }}</p>
         </div>
 
-        <!-- Hint Section -->
-        <div class="absolute top-8 right-8">
-            <button id="btn-hint" class="flex items-center gap-2 px-4 py-2 text-xs font-bold rounded-xl hover:opacity-90 transition-all"
-                    style="background: rgba(255,179,71,0.08); border: 1px solid rgba(255,179,71,0.2); color: #FFB347;">
-                <i class="fas fa-lightbulb"></i> <span id="hints-left">3</span> HINTS LEFT
-            </button>
-        </div>
+        <p id="game-message" class="hidden w-full mb-6 rounded-xl px-4 py-3 bg-info-soft text-center" role="status"></p>
 
-        <!-- Game Canvas Container -->
-        <div id="game-container" class="relative w-full aspect-[1.6/1] max-w-[800px] rounded-2xl overflow-hidden shadow-inner"
-             style="border: 1px solid rgba(255,255,255,0.04); background: rgba(0,0,0,0.2);">
-            <canvas id="game-canvas" class="w-full h-full cursor-crosshair"></canvas>
-            
-            <!-- Loading Overlay -->
-            <div id="loader" class="absolute inset-0 z-50 flex flex-col items-center justify-center" style="background: #0c0a14;">
-                <div class="w-12 h-12 rounded-full animate-spin mb-4" style="border: 4px solid rgba(78,205,196,0.15); border-top-color: #4ECDC4;"></div>
-                <p class="text-sm animate-pulse" style="color: #9B96B0;">Initializing mechanics...</p>
+        <div id="game-container" class="relative w-full aspect-[1.6/1] max-w-[800px] rounded-2xl overflow-hidden bg-surface-2 border border-line">
+            <canvas id="game-canvas" class="w-full h-full touch-none" aria-label="{{ chapter.game_title }}: {{ instructions.get(chapter.game_type, '') }}"></canvas>
+
+            <div id="loader" class="absolute inset-0 z-50 flex flex-col items-center justify-center bg-surface-2" role="status">
+                <i class="fas fa-spinner fa-spin text-2xl text-primary mb-3" aria-hidden="true"></i>
+                <p class="text-ink-2">Setting up the game…</p>
             </div>
 
-            <!-- Completion Overlay -->
-            <div id="game-overlay" class="absolute inset-0 z-100 glass flex flex-col items-center justify-center opacity-0 pointer-events-none transition-all duration-500 scale-95"
-                 style="background: rgba(0,0,0,0.8);">
-                <div class="text-7xl mb-6" id="overlay-icon">🏆</div>
-                <h2 class="text-4xl font-bold font-heading mb-2" id="overlay-title">Excellent Work!</h2>
-                <p class="text-lg mb-10" id="overlay-msg" style="color: #9B96B0;">Knowledge synthesis complete.</p>
-                <div class="flex gap-4">
-                    <button onclick="location.reload()" class="btn-secondary px-8">REPLAY</button>
-                    <a href="/quiz/{{ chapter.chapter_id }}" class="btn-primary px-12 py-4">CONTINUE TO QUIZ →</a>
+            <div id="game-overlay" class="absolute inset-0 z-[60] flex flex-col items-center justify-center text-center p-6 bg-surface opacity-0 pointer-events-none transition-opacity duration-300" role="status" aria-live="polite">
+                <i class="fas fa-check-circle text-5xl text-success mb-4" aria-hidden="true"></i>
+                <h2 class="text-2xl md:text-3xl font-bold font-heading mb-2" id="overlay-title">Well done</h2>
+                <p class="text-ink-2 mb-8" id="overlay-msg">You finished the practice game. Next, a short quiz.</p>
+                <div class="flex flex-wrap justify-center gap-3">
+                    <button type="button" onclick="location.reload()" class="btn-secondary px-6 py-3">Play again</button>
+                    <a href="/quiz/{{ chapter.chapter_id }}" class="btn-primary px-8 py-3">Go to the quiz <i class="fas fa-arrow-right ml-2" aria-hidden="true"></i></a>
                 </div>
             </div>
         </div>
 
-        <div id="submit-board-container" class="mt-12 hidden animate-slide-up">
-            <button onclick="engineApp.triggerWin()" class="btn-primary px-20 py-4 text-xl" style="box-shadow: 0 4px 30px rgba(78,205,196,0.2);">
-                Finalize Solution →
+        <div id="submit-board-container" class="mt-8 hidden">
+            <button type="button" onclick="engineApp.triggerWin()" class="btn-primary px-10 py-4 text-lg">
+                I'm done <i class="fas fa-arrow-right ml-2" aria-hidden="true"></i>
             </button>
         </div>
-    </div>
+    </section>
 </div>
 
 <script>
     window.chapterId = "{{ chapter.chapter_id }}";
     window.gameData = {{ chapter.game_items|tojson }};
     window.gameType = "{{ chapter.game_type }}";
-    window.xpReward = {{ chapter.xp_reward }};
 </script>
 {% endblock %}
 
 {% block scripts %}
+<script src="https://cdn.jsdelivr.net/npm/canvas-confetti@1.6.0/dist/confetti.browser.min.js"></script>
+<script src="{{ url_for('static', filename='js/celebrate.js') }}"></script>
 <script src="{{ url_for('static', filename='js/game_engine.js') }}"></script>
 {% endblock %}

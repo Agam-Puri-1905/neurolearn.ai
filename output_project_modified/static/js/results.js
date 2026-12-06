@@ -1,73 +1,46 @@
-// Generate results.js from the NeuroLearn AI spec. 
-// Write complete, production-ready code. 
-// Every function fully implemented. 
+// Results page: fills the score ring, celebrates a good score (unless the student prefers
+// less movement), and saves the result as a picture on the student's own device.
 
 class NeuroLearnResultsManager {
     constructor() {
         this.results = window.resultData;
-        this.init();
-    }
-
-    init() {
-        this.animateScore();
-        this.fireConfetti();
+        this.showScore();
+        if (this.results.score >= 70) this.celebrate();
         this.setupShare();
     }
 
-    animateScore() {
+    showScore() {
         const stroke = document.getElementById('score-stroke');
-        const text = document.getElementById('score-text');
-        const finalScore = this.results.score;
-        
-        // Stroke offset: 552.9 * (1 - score/100)
-        const offset = 552.9 * (1 - (finalScore / 100));
-        setTimeout(() => {
-            stroke.style.strokeDashoffset = offset;
-        }, 100);
-
-        // Text count up
-        let count = 0;
-        const interval = setInterval(() => {
-            if (count >= finalScore) {
-                count = finalScore;
-                clearInterval(interval);
-            }
-            text.innerText = count;
-            count++;
-        }, 15);
+        stroke.style.transition = 'stroke-dashoffset 600ms ease-out';
+        requestAnimationFrame(() => {
+            stroke.style.strokeDashoffset = 552.9 * (1 - (this.results.score / 100));
+        });
     }
 
-    fireConfetti() {
-        if (this.results.score >= 70) {
-            confetti({
-                particleCount: 150,
-                spread: 70,
-                origin: { y: 0.6 },
-                colors: ['#7c3aed', '#06b6d4', '#f59e0b', '#10b981']
-            });
-        }
+    celebrate() {
+        const css = getComputedStyle(document.documentElement);
+        const colors = ['--primary', '--reward', '--success'].map(name => css.getPropertyValue(name).trim());
+        celebrate({ particleCount: 120, spread: 70, origin: { y: 0.6 }, colors });
     }
 
     setupShare() {
         const btn = document.getElementById('btn-share');
+        const message = document.getElementById('share-message');
         btn.onclick = async () => {
             const card = document.getElementById('share-card');
-            card.style.display = 'flex'; // Temporarily show
+            card.style.display = 'flex';
             card.style.left = '0';
-            
+            message.classList.add('hidden');
             try {
-                const canvas = await html2canvas(card, {
-                    backgroundColor: '#0d0d1a',
-                    scale: 2,
-                    logging: false
-                });
-                
+                const background = getComputedStyle(document.documentElement).getPropertyValue('--surface').trim();
+                const canvas = await html2canvas(card, { backgroundColor: background, scale: 2, logging: false });
                 const link = document.createElement('a');
-                link.download = `NeuroLearn_Achievement_${this.results.name}.png`;
-                link.href = canvas.toDataURL("image/png");
+                link.download = `NeuroLearn_${this.results.name.replace(/[^\w-]+/g, '_')}.png`;
+                link.href = canvas.toDataURL('image/png');
                 link.click();
             } catch (e) {
-                console.error("Capture Error:", e);
+                message.textContent = "We couldn't make the picture. Please try again.";
+                message.classList.remove('hidden');
             } finally {
                 card.style.left = '-1000px';
                 card.style.display = 'none';

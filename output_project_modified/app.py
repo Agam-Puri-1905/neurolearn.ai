@@ -328,17 +328,43 @@ def parent_form():
 
     return render_template("parent_form.html", learner=learner)
 
+# What a student may pick before a lesson. The first value of each is the default.
+ONBOARDING_NAME_MAX = 40
+ONBOARDING_CHOICES = {
+    "style": ("focus", "energy"),
+    "voice": ("standard_female", "standard_male", "fun_female", "fun_male"),
+    "emotion": ("okay", "great", "tired", "anxious"),
+    "preferred_language": ("en", "hi", "mr", "ta", "te"),
+}
+
+
 @app.route("/onboarding", methods=["GET", "POST"])
 @learner_required
 def onboarding():
     if request.method == "POST":
-        data = request.json
-        session["student_name"] = data.get("name", session.get("student_name", "Learner"))
-        session["cognitive_style"] = data.get("style", "focus")
-        session["gender"] = data.get("voice", "standard_female")
-        session["emotion"] = data.get("emotion", "okay")
-        session["preferred_language"] = data.get("preferred_language", "en")
-        
+        data = request.get_json(silent=True)
+        if not isinstance(data, dict):
+            return jsonify({"error": "Please choose your options and try again."}), 400
+
+        name = session.get("student_name", "Learner")
+        if "name" in data:
+            name = data["name"].strip() if isinstance(data["name"], str) else ""
+            if not 1 <= len(name) <= ONBOARDING_NAME_MAX:
+                return jsonify({"error": f"Please type a name between 1 and {ONBOARDING_NAME_MAX} letters long."}), 400
+
+        choices = {}
+        for field, allowed in ONBOARDING_CHOICES.items():
+            value = data.get(field, allowed[0])
+            if value not in allowed:
+                return jsonify({"error": "One of the choices wasn't recognised. Please choose again."}), 400
+            choices[field] = value
+
+        session["student_name"] = name
+        session["cognitive_style"] = choices["style"]
+        session["gender"] = choices["voice"]
+        session["emotion"] = choices["emotion"]
+        session["preferred_language"] = choices["preferred_language"]
+
         session["ai_data"] = {"chapters": {}, "syllabus": None}
         session["chapter_progress"] = {}
         session["total_xp"] = 0
@@ -479,7 +505,6 @@ def generate_chapter(chapter_id):
         gender = session.get("gender", "female")
         emotion = session.get("emotion", "okay")
         learning_profile = session.get("learning_profile", {})
-        print(f"📋 [GENERATE-CHAPTER] Profile: {cognitive_style}, {gender}, {emotion}")
         
         raw_text = session.get("raw_content", "")
         

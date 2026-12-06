@@ -1,801 +1,294 @@
 {% extends "base.html" %}
+{% block title %}{{ chapter.title }} | NeuroLearn{% endblock %}
 {% block content %}
+{% set profile = session.get('learning_profile') or {} %}
 <div class="learn-page animate-slide-up" data-chapter-id="{{ chapter.chapter_id }}" data-topic-id="{{ topic_id }}" data-preferred-language="{{ preferred_language }}">
-    <!-- Top Progress Bar -->
+    <!-- Top bar: back, listening progress, lesson view -->
     <div class="learn-topbar">
-        <a href="/chapters" class="learn-back-link"><i class="fas fa-arrow-left mr-2"></i> ROADMAP</a>
-        <div class="flex-1 h-1 rounded-full overflow-hidden mx-4" style="background: rgba(255,255,255,0.05);">
-            <div id="playback-progress" class="h-full transition-all duration-300" style="width: 0%; background: linear-gradient(90deg, #FF6B6B, #FFB347);"></div>
+        <a href="/chapters" class="btn-secondary px-3 py-2 flex-shrink-0">
+            <i class="fas fa-arrow-left md:mr-2" aria-hidden="true"></i><span class="sr-only md:not-sr-only">Chapters</span>
+        </a>
+        <div class="flex-1 h-2 rounded-full overflow-hidden bg-surface-2 mx-2 hidden sm:block" aria-hidden="true">
+            <div id="playback-progress" class="h-full bg-primary" style="width: 0%;"></div>
         </div>
-        
-        <!-- Mode Indicator & Manual Triggers -->
-        <div class="flex items-center gap-2 mr-4">
-            <div class="mode-indicator" id="mode-indicator">
-                <div class="mode-indicator-dot" id="mode-dot"></div>
-                <span class="mode-indicator-label" id="mode-label">NORMAL</span>
-            </div>
-            
-            <button onclick="window.manager.switchMode('simple')" class="mode-manual-btn" style="color: #FFB347; border-color: rgba(255,179,71,0.3);" title="Show a simpler version" aria-label="Show a simpler version">
-                <i class="fas fa-lightbulb"></i> <span class="hidden md:inline text-[10px] ml-1">SIMPLE</span>
+
+        <div class="flex items-center gap-2" role="group" aria-label="Lesson view">
+            <span class="mode-indicator" id="mode-indicator">
+                <span class="mode-indicator-dot" id="mode-dot" aria-hidden="true"></span>
+                <span class="sr-only">Now showing:</span>
+                <span id="mode-label">Lesson</span>
+            </span>
+            <button type="button" onclick="window.manager.switchMode('simple')" class="btn-secondary mode-manual-btn" aria-label="Show a simpler version">
+                <i class="fas fa-lightbulb" aria-hidden="true"></i><span class="hidden md:inline ml-2">Simpler</span>
             </button>
-            <button onclick="window.manager.switchMode('story')" class="mode-manual-btn" style="color: #FF6B6B; border-color: rgba(255,107,107,0.3);" title="Show this as a comic" aria-label="Show this as a comic">
-                <i class="fas fa-book-open"></i> <span class="hidden md:inline text-[10px] ml-1">STORY</span>
+            <button type="button" onclick="window.manager.switchMode('story')" class="btn-secondary mode-manual-btn" aria-label="Show this as a comic">
+                <i class="fas fa-book-open" aria-hidden="true"></i><span class="hidden md:inline ml-2">Comic</span>
             </button>
-        </div>
-        
-        <div class="arcs-strip !mb-0 !gap-2">
-            <div class="arcs-item" title="Attention">A</div>
-            <div class="arcs-item active" title="Relevance">R</div>
-            <div class="arcs-item" title="Confidence">C</div>
-            <div class="arcs-item" title="Satisfaction">S</div>
         </div>
     </div>
 
-    <!-- MODE VIEWPORT: All three modes live here, only one visible at a time -->
+    <!-- All three lesson views live here; only one shows at a time -->
     <div class="learn-mode-viewport" id="learn-mode-viewport">
-        
-        <!-- NORMAL MODE: 2-Panel Layout -->
-        <div class="learn-grid learn-mode-panel" id="normal-mode-content" role="main">
-            
-            <!-- LEFT: Audio Panel -->
-            <div class="learn-audio-panel glass">
-                <!-- Chapter Title -->
-                <div class="learn-audio-header">
-                    <h2 class="learn-chapter-title">{{ chapter.title }}</h2>
-                    <span class="learn-chapter-meta">{{ chapter.subject_domain }}</span>
+        <div class="learn-grid learn-mode-panel" id="normal-mode-content">
+            <!-- Left: listen -->
+            <section class="learn-audio-panel glass" aria-labelledby="chapter-title">
+                <div class="mb-4">
+                    <p class="text-ink-2">{{ chapter.subject_domain }}</p>
+                    <h1 id="chapter-title" class="text-xl font-bold font-heading leading-snug">{{ chapter.title }}</h1>
                 </div>
-                
-                <!-- Webcam Emotion Detector -->
+
                 <div id="emotion-detector-container" class="emotion-detector-section"></div>
-                
-                <!-- Visualizer Canvas -->
-                <canvas id="viz-canvas" class="learn-canvas"></canvas>
-                
-                <!-- Time Display -->
-                <div class="learn-time-row">
-                    <span id="time-display" class="learn-time-text">0:00 / 0:00</span>
-                </div>
-                
-                <!-- Playback Controls -->
-                <div class="learn-controls" style="margin-top: 0.5rem; justify-content: space-between; padding: 0 1rem;">
-                    <button id="btn-play" class="learn-play-btn">
-                        <i class="fas fa-play ml-1"></i>
+
+                <div class="flex items-center gap-4 mb-4">
+                    <button type="button" id="btn-play" class="learn-play-btn" aria-label="Play the lesson">
+                        <i class="fas fa-play ml-1" aria-hidden="true"></i>
                     </button>
-                    <div class="learn-ambience-control">
-                        <label class="learn-ambience-label">AMBIANCE</label>
-                        <input type="range" id="ambience-vol" min="-40" max="-10" step="1" value="-22" class="learn-ambience-slider">
+                    <div>
+                        <p class="font-semibold">Listen to the lesson</p>
+                        <p id="time-display" class="text-ink-2" aria-live="off">0:00 / 0:00</p>
                     </div>
                 </div>
-                
-                <audio id="audio-element" style="display:none;" preload="auto" crossorigin="anonymous"></audio>
-                
-                <!-- Key Concepts -->
+                <p id="audio-status" class="hidden mb-4 rounded-lg px-3 py-2" role="status" aria-live="polite"></p>
+
+                <div class="flex items-center justify-between gap-3 mb-2">
+                    <span id="label-ambience">Background music</span>
+                    <button type="button" id="ambience-toggle" class="setting-switch" role="switch" aria-checked="false" aria-labelledby="label-ambience"><span></span></button>
+                </div>
+                <div id="ambience-volume-row" class="flex items-center justify-between gap-3 mb-4" hidden>
+                    <label for="ambience-vol" class="text-ink-2">Music volume</label>
+                    <input type="range" id="ambience-vol" min="-40" max="-10" step="1" value="-28" class="learn-ambience-slider">
+                </div>
+
+                <audio id="audio-element" preload="auto" crossorigin="anonymous"></audio>
+
                 <div class="learn-concepts-section">
-                    <div class="learn-concepts-header">
-                        <span class="learn-concepts-label"><i class="fas fa-tags mr-2"></i> Key Concepts</span>
-                    </div>
+                    <h2 class="font-bold mb-2"><i class="fas fa-project-diagram mr-2 text-primary" aria-hidden="true"></i>Key ideas</h2>
                     <div id="mermaid-container" class="learn-concepts-container"></div>
                 </div>
-            </div>
-            
-            <!-- RIGHT: Text Panel -->
-            <div class="learn-text-panel glass">
-                <div class="learn-text-header">
-                    <span class="learn-text-label"><i class="fas fa-align-left mr-2"></i> Transcribed Synthesis</span>
-                    <button id="toggle-read" class="learn-read-btn">READ INSTEAD</button>
-                </div>
-                
-                <div id="text-container" class="learn-text-content">
-                    <!-- Sentences rendered here -->
+            </section>
+
+            <!-- Right: read -->
+            <section class="learn-text-panel glass" aria-labelledby="lesson-text-heading">
+                <div class="flex items-center justify-between gap-3 mb-4 flex-shrink-0">
+                    <h2 id="lesson-text-heading" class="font-bold">Lesson text</h2>
+                    <button type="button" id="toggle-read" class="btn-secondary px-3 py-2">I'll read it myself</button>
                 </div>
 
-                <!-- Action Button -->
-                <div id="continue-panel" class="learn-continue-panel hidden opacity-0 translate-y-4">
-                    <a href="/game/{{ chapter.chapter_id }}" class="btn-primary w-full py-4 text-xl" style="box-shadow: 0 4px 30px rgba(78,205,196,0.2); border-color: rgba(78,205,196,0.3);">
-                        I've Listened! Let's Play <i class="fas fa-gamepad ml-2"></i>
+                <div id="text-container" class="learn-text-content" tabindex="0" aria-label="Lesson text"></div>
+
+                <div id="continue-panel" class="learn-continue-panel hidden opacity-0">
+                    <a href="/game/{{ chapter.chapter_id }}" class="btn-primary w-full py-4 text-lg">
+                        Next: practice game <i class="fas fa-arrow-right ml-2" aria-hidden="true"></i>
                     </a>
                 </div>
-            </div>
+            </section>
         </div>
-        
-        <!-- STORY MODE: replaces normal when active -->
+
         <div id="story-mode-container" class="learn-mode-panel learn-mode-alt hidden"></div>
-        
-        <!-- SIMPLE MODE: replaces normal when active -->
         <div id="simple-mode-container" class="learn-mode-panel learn-mode-alt hidden"></div>
-        
     </div>
-    
-    <!-- Accessibility Toolbar (persists across all modes) -->
-    <div class="a11y-toolbar" role="toolbar" aria-label="Accessibility tools" id="main-content">
-        <button id="font-increase" aria-label="Increase text size" title="Larger text (Alt+Plus)" class="a11y-tool-btn">A+</button>
-        <button id="font-decrease" aria-label="Decrease text size" title="Smaller text (Alt+Minus)" class="a11y-tool-btn">A-</button>
-        <button id="break-btn" data-action="break" aria-label="Take a break" title="Pause and rest" class="a11y-tool-btn"><i class="fas fa-pause-circle mr-1" aria-hidden="true"></i> Break</button>
-        {% if session.get('learning_profile', {}).get('has_dyslexia') %}
-        <button id="toggle-highlight" aria-label="Toggle sentence highlighting mode" class="a11y-tool-btn">Highlight</button>
-        {% endif %}
-        {% if session.get('learning_profile', {}).get('irlen_syndrome') %}
-        <button id="overlay-color-picker" aria-label="Change overlay colour" class="a11y-tool-btn">Overlay</button>
-        {% endif %}
-        {% if session.get('learning_profile', {}).get('sensory_visual') %}
-        <button id="toggle-low-stim" aria-label="Toggle minimal interface mode" class="a11y-tool-btn">Minimal</button>
+
+    <!-- Lesson tools (stay visible in every view) -->
+    <div class="a11y-toolbar" role="toolbar" aria-label="Lesson tools" id="main-content">
+        <button type="button" id="break-btn" data-action="break" class="btn-secondary px-4 py-2">
+            <i class="fas fa-pause-circle mr-2" aria-hidden="true"></i> Take a break
+        </button>
+        {% if profile.get('has_dyslexia') %}
+        <button type="button" id="toggle-highlight" class="btn-secondary px-4 py-2" aria-pressed="false">Highlight lines</button>
         {% endif %}
     </div>
-    
+
     <!-- Lesson view change: stays until the student chooses. Shown when the webcam suggests a change. -->
     <div id="mode-switch-banner" class="mode-switch-banner hidden" role="status" aria-live="polite">
         <div class="mode-switch-banner-inner">
             <p id="mode-switch-title" class="mode-switch-title"></p>
             <div class="mode-switch-actions">
-                <button type="button" id="mode-switch-yes" class="mode-switch-btn mode-switch-btn-main" hidden>Yes, show me</button>
-                <button type="button" id="mode-switch-back" class="mode-switch-btn">Go back to the lesson</button>
+                <button type="button" id="mode-switch-yes" class="btn-primary px-4" hidden>Yes, show me</button>
+                <button type="button" id="mode-switch-back" class="btn-secondary px-4">Go back to the lesson</button>
             </div>
         </div>
     </div>
 </div>
-</div>
 
-<!-- Fullscreen Viz Modal -->
-<div id="viz-modal" class="fixed inset-0 z-[2000] bg-black/90 p-12 hidden opacity-0 transition-opacity duration-300">
-    <button onclick="expandViz()" class="absolute top-8 right-8 text-3xl text-white/50 hover:text-white"><i class="fas fa-times"></i></button>
-    <div id="modal-container" class="w-full h-full flex items-center justify-center p-12"></div>
+<!-- Break: everything pauses until the student is ready -->
+<div id="break-dialog" class="fixed inset-0 z-[3000] hidden items-center justify-center bg-paper/95 px-4" role="dialog" aria-modal="true" aria-labelledby="break-title">
+    <div class="glass p-8 max-w-sm text-center">
+        <h2 id="break-title" class="text-2xl font-bold font-heading mb-3">Take a moment</h2>
+        <p class="text-ink-2 mb-6">Breathe in for 4. Hold for 4. Breathe out for 6. Take as long as you need.</p>
+        <button type="button" id="break-done" class="btn-primary px-6 py-3">I'm ready to carry on</button>
+    </div>
 </div>
 
 <style>
-    /* === LEARN PAGE LAYOUT === */
-    .learn-page {
-        max-width: 1400px;
-        margin: 0 auto;
-        padding: 0 1rem;
-        height: calc(100vh - 100px);
-        display: flex;
-        flex-direction: column;
-    }
-    
-    .learn-topbar {
-        display: flex;
-        align-items: center;
-        gap: 0.5rem;
-        padding: 0.5rem 0 0.75rem 0;
-        flex-shrink: 0;
-    }
-    
-    .learn-back-link {
-        font-size: 0.7rem;
-        color: var(--text-muted);
-        text-decoration: none;
-        white-space: nowrap;
-        transition: color 0.2s;
-    }
-    .learn-back-link:hover { color: var(--text-primary); }
-    
-    /* === MODE VIEWPORT: shared container for all 3 modes === */
-    .learn-mode-viewport {
-        position: relative;
-        flex: 1;
-        min-height: 0;
-        overflow: hidden;
-    }
-    
-    /* Each mode panel fills the viewport */
-    .learn-mode-panel {
-        width: 100%;
-        height: 100%;
-    }
-    
-    /* Alt mode panels (story/simple) overlay normal content */
-    .learn-mode-alt {
-        position: absolute;
-        inset: 0;
-        overflow-y: auto;
-        z-index: 10;
-        background: var(--bg-primary, #0c0a14);
-    }
-    .learn-mode-alt.hidden {
-        display: none !important;
-    }
-    
-    .learn-grid {
-        display: grid;
-        grid-template-columns: 380px 1fr;
-        gap: 1rem;
-        height: 100%;
-        min-height: 0;
-        overflow: hidden;
-    }
-    .learn-grid.hidden {
-        display: none !important;
-    }
-    
-    /* === MODE INDICATOR === */
+    .learn-page { max-width: 1400px; margin: 0 auto; height: calc(100vh - 100px); display: flex; flex-direction: column; }
+    .learn-topbar { display: flex; align-items: center; gap: 0.5rem; padding: 0.5rem 0 0.75rem; flex-shrink: 0; flex-wrap: wrap; }
+
+    .learn-mode-viewport { position: relative; flex: 1; min-height: 0; overflow: hidden; }
+    .learn-mode-panel { width: 100%; height: 100%; }
+    .learn-mode-alt { position: absolute; inset: 0; overflow-y: auto; z-index: 10; background: var(--paper); }
+    .learn-mode-alt.hidden, .learn-grid.hidden { display: none !important; }
+
+    .learn-grid { display: grid; grid-template-columns: 360px 1fr; gap: 1rem; height: 100%; min-height: 0; overflow: hidden; }
+
     .mode-indicator {
-        display: flex;
-        align-items: center;
-        gap: 0.4rem;
-        padding: 0.3rem 0.75rem;
-        background: rgba(255, 255, 255, 0.04);
-        border: 1px solid rgba(255, 255, 255, 0.08);
-        border-radius: 99px;
-        margin-right: 0.5rem;
-        transition: all 0.3s;
+        display: inline-flex; align-items: center; gap: 0.4rem; min-height: 44px; padding: 0 0.75rem;
+        border-radius: 99px; background: var(--surface-2); color: var(--ink); font-weight: 600;
     }
-    .mode-indicator-dot {
-        width: 8px;
-        height: 8px;
-        border-radius: 50%;
-        background: var(--emerald);
-    }
-    .mode-indicator-label {
-        font-size: 0.6rem;
-        font-weight: 700;
-        letter-spacing: 0.12em;
-        color: var(--text-secondary);
-    }
-    .mode-indicator.story-active {
-        background: var(--coral-glow);
-        border-color: rgba(232, 80, 91, 0.2);
-    }
-    .mode-indicator.story-active .mode-indicator-dot { background: var(--coral); }
-    .mode-indicator.story-active .mode-indicator-label { color: var(--coral); }
-    .mode-indicator.simple-active {
-        background: var(--amber-glow);
-        border-color: rgba(240, 160, 48, 0.2);
-    }
-    .mode-indicator.simple-active .mode-indicator-dot { background: var(--amber); }
-    .mode-indicator.simple-active .mode-indicator-label { color: var(--amber); }
-    
-    .mode-manual-btn {
-        display: flex;
-        align-items: center;
-        justify-content: center;
-        background: rgba(255, 255, 255, 0.04);
-        border: 1px solid rgba(255, 255, 255, 0.08);
-        border-radius: 99px;
-        padding: 0.3rem 0.6rem;
-        cursor: pointer;
-        transition: all 0.2s;
-        font-weight: 700;
-        letter-spacing: 0.05em;
-    }
-    
-    /* === MODE SWITCH BANNER === */
+    .mode-indicator-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--primary); }
+    .mode-indicator.story-active, .mode-indicator.simple-active { background: var(--primary-soft); }
+    .mode-manual-btn { padding: 0 0.875rem; }
+
     .mode-switch-banner {
-        position: fixed;
-        top: 90px;
-        left: 50%;
-        transform: translateX(-50%);
-        z-index: 1500;
-        width: min(92vw, 34rem);
-        transition: opacity 200ms ease-out, transform 200ms ease-out;
+        position: fixed; top: 90px; left: 50%; transform: translateX(-50%); z-index: 1500;
+        width: min(92vw, 34rem); transition: opacity 200ms ease-out;
     }
-    .mode-switch-banner.hidden {
-        opacity: 0;
-        transform: translateX(-50%) translateY(-12px);
-        pointer-events: none;
-        visibility: hidden;
-    }
+    .mode-switch-banner.hidden { opacity: 0; pointer-events: none; visibility: hidden; }
     .mode-switch-banner-inner {
-        display: flex;
-        flex-wrap: wrap;
-        align-items: center;
-        gap: 0.75rem;
-        padding: 1rem 1.25rem;
-        background: var(--bg-secondary);
-        border: 1px solid var(--border-glass);
-        border-radius: 14px;
-        box-shadow: var(--shadow-lg);
+        display: flex; flex-wrap: wrap; align-items: center; gap: 0.75rem; padding: 1rem 1.25rem;
+        background: var(--surface); border: 1px solid var(--border); border-radius: 14px; box-shadow: var(--shadow-lg);
     }
-    .mode-switch-title { flex: 1 1 14rem; font-size: 1rem; line-height: 1.5; color: var(--text-primary); margin: 0; }
+    .mode-switch-title { flex: 1 1 14rem; margin: 0; }
     .mode-switch-actions { display: flex; flex-wrap: wrap; gap: 0.5rem; }
-    .mode-switch-btn {
-        min-height: 44px; padding: 0 1rem; border-radius: 10px; font-size: 0.9rem; font-weight: 600;
-        background: var(--bg-tertiary); border: 1px solid var(--border-glass); color: var(--text-primary); cursor: pointer;
-    }
-    .mode-switch-btn-main { background: var(--indigo); border-color: var(--indigo); color: #fff; }
-    .mode-switch-btn:focus-visible { outline: 3px solid var(--indigo); outline-offset: 2px; }
-    @media (prefers-reduced-motion: reduce) {
-        .mode-switch-banner { transition: none; }
-    }
 
-    /* === AUDIO PANEL (LEFT) === */
-    .learn-audio-panel {
-        display: flex;
-        flex-direction: column;
-        padding: 1.25rem;
-        overflow: hidden;
-    }
-    
-    .learn-audio-header {
-        text-align: center;
-        margin-bottom: 0.75rem;
-    }
-    
-    .learn-chapter-title {
-        font-size: 1.2rem;
-        font-weight: 700;
-        font-family: var(--font-heading);
-        line-height: 1.3;
-        margin-bottom: 0.25rem;
-    }
-    
-    .learn-chapter-meta {
-        font-size: 0.65rem;
-        color: var(--text-muted);
-        text-transform: uppercase;
-        letter-spacing: 0.15em;
-    }
-    
-    .learn-canvas {
-        width: 100%;
-        height: 80px;
-        flex-shrink: 0;
-        border-radius: 10px;
-        margin-bottom: 0.5rem;
-    }
-    
-    .learn-time-row {
-        text-align: center;
-        margin-bottom: 0.75rem;
-    }
-    
-    .learn-time-text {
-        font-size: 0.7rem;
-        color: var(--text-muted);
-        letter-spacing: 0.1em;
-        text-transform: uppercase;
-    }
-    
-    .learn-controls {
-        display: flex;
-        align-items: center;
-        justify-content: center;
-        gap: 1.25rem;
-        margin-bottom: 1rem;
-        flex-shrink: 0;
-    }
-    
+    .learn-audio-panel { display: flex; flex-direction: column; padding: 1.25rem; overflow-y: auto; }
     .learn-play-btn {
-        width: 52px;
-        height: 52px;
-        border-radius: 50%;
-        background: var(--indigo);
-        color: white;
-        font-size: 1.2rem;
-        display: flex;
-        align-items: center;
-        justify-content: center;
-        border: none;
-        cursor: pointer;
-        transition: all 0.2s;
-        box-shadow: var(--shadow-md);
-        flex-shrink: 0;
+        width: 56px; height: 56px; border-radius: 50%; flex-shrink: 0; border: none; cursor: pointer;
+        display: flex; align-items: center; justify-content: center; font-size: 1.2rem;
+        background: var(--primary); color: var(--on-primary); transition: var(--transition);
     }
-    .learn-play-btn:hover { transform: scale(1.08); }
-    .learn-play-btn:active { transform: scale(0.95); }
-    .learn-play-btn:disabled { opacity: 0.5; cursor: wait; }
-    
-    .learn-ambience-control {
-        display: flex;
-        flex-direction: column;
-        gap: 0.25rem;
-    }
-    .learn-ambience-label {
-        font-size: 0.55rem;
-        font-weight: 700;
-        color: var(--text-muted);
-        text-transform: uppercase;
-        letter-spacing: 0.15em;
-    }
-    .learn-ambience-slider {
-        width: 100px;
-        accent-color: var(--indigo);
-    }
-    
-    /* === KEY CONCEPTS (replaces mindmap) === */
-    .learn-concepts-section {
-        flex: 1;
-        min-height: 60px;
-        display: flex;
-        flex-direction: column;
-        border-top: 1px solid var(--border-glass);
-        padding-top: 0.75rem;
-        overflow: hidden;
-    }
-    
-    .learn-concepts-header {
-        display: flex;
-        align-items: center;
-        justify-content: space-between;
-        margin-bottom: 0.5rem;
-    }
-    
-    .learn-concepts-label {
-        font-size: 0.65rem;
-        font-weight: 700;
-        color: var(--teal);
-        text-transform: uppercase;
-        letter-spacing: 0.12em;
-    }
-    
+    .learn-play-btn:hover { background: var(--primary-strong); }
+    .learn-play-btn:disabled { opacity: 0.6; cursor: wait; }
+    .learn-ambience-slider { width: 120px; accent-color: var(--primary); }
+
+    .learn-concepts-section { flex: 1; min-height: 160px; display: flex; flex-direction: column; border-top: 1px solid var(--border); padding-top: 0.75rem; }
     .learn-concepts-container {
-        flex: 1;
-        display: flex;
-        align-items: center;
-        justify-content: center;
-        background: var(--bg-tertiary);
-        border-radius: 10px;
-        border: 1px solid var(--border-glass);
-        overflow: hidden;
-        padding: 0.5rem;
+        flex: 1; display: flex; align-items: center; justify-content: center; overflow: auto; padding: 0.5rem;
+        background: var(--surface-2); border-radius: 10px;
     }
-    
-    .learn-concepts-container svg {
-        max-width: 100%;
-        max-height: 100%;
-    }
-    
-    /* Alias for backwards compat with JS that references mindmap classes */
-    .learn-mindmap-section { display: none !important; }
-    
-    /* === TEXT PANEL (RIGHT) === */
-    .learn-text-panel {
-        display: flex;
-        flex-direction: column;
-        padding: 1.5rem;
-        overflow: hidden;
-    }
-    
-    .learn-text-header {
-        display: flex;
-        align-items: center;
-        justify-content: space-between;
-        margin-bottom: 1rem;
-        flex-shrink: 0;
-    }
-    
-    .learn-text-label {
-        font-size: 0.65rem;
-        font-weight: 700;
-        color: var(--indigo);
-        text-transform: uppercase;
-        letter-spacing: 0.12em;
-    }
-    
-    .learn-read-btn {
-        font-size: 0.6rem;
-        background: var(--bg-tertiary);
-        border: 1px solid var(--border-glass);
-        padding: 0.35rem 0.75rem;
-        border-radius: 8px;
-        color: var(--text-secondary);
-        cursor: pointer;
-        text-transform: uppercase;
-        font-weight: 700;
-        letter-spacing: 0.1em;
-        transition: all 0.2s;
-    }
-    .learn-read-btn:hover { color: var(--text-primary); border-color: var(--indigo); }
-    
-    .learn-text-content {
-        flex: 1;
-        overflow-y: auto;
-        padding-right: 0.5rem;
-        scroll-behavior: smooth;
-        display: flex; 
-        flex-direction: column; 
-        gap: 1rem;
-    }
-    
-    .learn-continue-panel {
-        padding-top: 1rem;
-        flex-shrink: 0;
-        transition: all 0.7s;
-    }
-    
-    /* === SENTENCE STYLES === */
-    .sentence {
-        transition: all 0.5s ease;
-        cursor: pointer;
-        border-left: 2px solid transparent;
-        padding: 0.5rem 0.75rem;
-        border-radius: 0 10px 10px 0;
-        font-size: 0.95rem;
-        line-height: 1.7;
-    }
-    .sentence:hover { background: var(--bg-tertiary); }
-    .sentence.past { color: var(--text-muted); }
-    .sentence.active {
-        color: var(--text-primary);
-        border-left-color: var(--indigo);
-        background: var(--indigo-glow);
-        font-weight: 500;
-        font-size: 1rem;
-    }
-    .sentence.upcoming { color: var(--text-secondary); opacity: 0.6; }
-    
-    /* === RESPONSIVE === */
+    .learn-concepts-container svg { max-width: 100%; height: auto; }
+
+    .learn-text-panel { display: flex; flex-direction: column; padding: 1.5rem; overflow: hidden; }
+    .learn-text-content { flex: 1; overflow-y: auto; padding-right: 0.5rem; display: flex; flex-direction: column; gap: 0.5rem; max-width: 70ch; }
+    .learn-continue-panel { padding-top: 1rem; flex-shrink: 0; transition: opacity 250ms ease-out; }
+
+    /* Sentences: the one being read aloud is marked with a bar and a tint, not only colour */
+    .sentence { cursor: pointer; border-left: 4px solid transparent; padding: 0.5rem 0.75rem; border-radius: 0 10px 10px 0; font-size: 1.0625rem; line-height: 1.7; color: var(--ink); }
+    .sentence:hover { background: var(--surface-2); }
+    .sentence.past { color: var(--ink-2); }
+    .sentence.active { border-left-color: var(--primary); background: var(--primary-soft); }
+    .highlight-sentences .sentence:hover { background: var(--reward-soft); border-left-color: var(--reward); }
+
+    .a11y-toolbar { display: flex; align-items: center; gap: 0.5rem; padding: 0.5rem 0; flex-wrap: wrap; }
+
     @media (max-width: 900px) {
-        .learn-grid {
-            grid-template-columns: 1fr;
-            overflow-y: auto;
-        }
         .learn-page { height: auto; min-height: calc(100vh - 100px); }
-        .learn-audio-panel { max-height: none; }
-    }
-    
-    /* === SCROLLBAR (text panel only) === */
-    .learn-text-content::-webkit-scrollbar { width: 4px; }
-    .learn-text-content::-webkit-scrollbar-track { background: transparent; }
-    .learn-text-content::-webkit-scrollbar-thumb { background: var(--indigo-glow); border-radius: 4px; }
-
-    /* === ACCESSIBILITY TOOLBAR === */
-    .a11y-toolbar {
-        display: flex;
-        align-items: center;
-        gap: 8px;
-        padding: 8px 12px;
-        background: var(--bg-secondary);
-        border: 1px solid var(--border-glass);
-        border-radius: 12px;
-        margin-top: 8px;
-        flex-wrap: wrap;
-    }
-    .a11y-tool-btn {
-        min-width: 40px;
-        min-height: 40px;
-        padding: 6px 12px;
-        background: var(--bg-tertiary);
-        border: 1px solid var(--border-glass);
-        border-radius: 8px;
-        color: var(--text-secondary);
-        font-size: 0.75rem;
-        font-weight: 600;
-        cursor: pointer;
-        transition: all 0.2s;
-        display: inline-flex;
-        align-items: center;
-        justify-content: center;
-    }
-    .a11y-tool-btn:hover { background: rgba(108, 99, 255, 0.1); color: white; border-color: rgba(108, 99, 255, 0.25); }
-    .a11y-tool-btn:focus-visible { outline: 3px solid #6C63FF; outline-offset: 3px; }
-
-    .highlight-sentences .sentence:hover {
-        background: rgba(108, 99, 255, 0.1) !important;
-        border-left-color: #6C63FF !important;
+        .learn-grid { grid-template-columns: 1fr; overflow: visible; height: auto; }
+        .learn-mode-viewport { overflow: visible; }
+        .learn-text-panel { overflow: visible; }
+        .learn-text-content { overflow: visible; }
     }
 
-    /* === SOCRATIC TUTOR WIDGET === */
+    /* Tutor chat */
     .socratic-fab {
-        position: fixed;
-        bottom: 100px;
-        right: 24px;
-        width: 52px;
-        height: 52px;
-        border-radius: 50%;
-        background: linear-gradient(135deg, #6C63FF, #A29BFE);
-        color: white;
-        border: none;
-        cursor: pointer;
-        z-index: 1800;
-        display: flex;
-        align-items: center;
-        justify-content: center;
-        font-size: 1.2rem;
-        box-shadow: 0 4px 20px rgba(108, 99, 255, 0.4);
-        transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+        position: fixed; bottom: 88px; right: 24px; width: 48px; height: 48px; border-radius: 12px; z-index: 1800;
+        display: flex; align-items: center; justify-content: center; font-size: 1.1rem; border: none; cursor: pointer;
+        background: var(--primary); color: var(--on-primary); box-shadow: var(--shadow-md); transition: var(--transition);
     }
-    .socratic-fab:hover { transform: scale(1.1); box-shadow: 0 6px 30px rgba(108, 99, 255, 0.5); }
-    .socratic-fab-active { background: linear-gradient(135deg, #FF6B6B, #FF4757); }
-
+    .socratic-fab:hover { background: var(--primary-strong); }
     .socratic-panel {
-        position: fixed;
-        bottom: 170px;
-        right: 24px;
-        width: 320px;
-        height: 420px;
-        z-index: 1800;
-        background: rgba(17, 14, 28, 0.95);
-        border: 1px solid rgba(108, 99, 255, 0.2);
-        border-radius: 20px;
-        backdrop-filter: blur(20px);
-        display: flex;
-        flex-direction: column;
-        overflow: hidden;
-        box-shadow: 0 10px 40px rgba(0, 0, 0, 0.5);
-        transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
-        transform-origin: bottom right;
+        position: fixed; bottom: 148px; right: 24px; width: min(340px, calc(100vw - 32px)); height: min(440px, calc(100vh - 220px));
+        z-index: 1800; display: flex; flex-direction: column; overflow: hidden;
+        background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius-card); box-shadow: var(--shadow-lg);
+        transition: opacity 200ms ease-out;
     }
-    .socratic-panel-hidden {
-        opacity: 0;
-        transform: scale(0.9) translateY(20px);
-        pointer-events: none;
-    }
-
-    .socratic-header {
-        display: flex;
-        align-items: center;
-        justify-content: space-between;
-        padding: 12px 16px;
-        background: rgba(108, 99, 255, 0.06);
-        border-bottom: 1px solid rgba(108, 99, 255, 0.15);
-        flex-shrink: 0;
-    }
-    .socratic-header-info { display: flex; align-items: center; gap: 8px; }
+    .socratic-panel-hidden { opacity: 0; pointer-events: none; visibility: hidden; }
+    .socratic-header { display: flex; align-items: center; justify-content: space-between; padding: 0.75rem 1rem; border-bottom: 1px solid var(--border); flex-shrink: 0; }
+    .socratic-header-info { display: flex; align-items: center; gap: 0.5rem; }
     .socratic-avatar { font-size: 1.4rem; }
-    .socratic-title { font-family: var(--font-heading); font-size: 0.85rem; font-weight: 700; }
-    .socratic-subtitle { font-size: 0.6rem; color: var(--text-muted); }
-    .socratic-close-btn {
-        background: none; border: none; color: var(--text-muted); cursor: pointer;
-        font-size: 0.85rem; padding: 4px; transition: color 0.2s;
-    }
-    .socratic-close-btn:hover { color: white; }
-
-    .socratic-messages {
-        flex: 1;
-        overflow-y: auto;
-        padding: 12px;
-        display: flex;
-        flex-direction: column;
-        gap: 8px;
-        scroll-behavior: smooth;
-    }
-
-    .socratic-bubble {
-        max-width: 85%;
-        padding: 8px 12px;
-        border-radius: 14px;
-        font-size: 0.8rem;
-        line-height: 1.5;
-        animation: slide-in-up 0.3s ease;
-    }
+    .socratic-title { font-family: var(--font-heading); font-weight: 600; }
+    .socratic-subtitle { font-size: 0.875rem; color: var(--ink-2); }
+    .socratic-close-btn { width: 44px; height: 44px; border-radius: 10px; background: none; border: none; color: var(--ink-2); cursor: pointer; }
+    .socratic-close-btn:hover { background: var(--surface-2); color: var(--ink); }
+    .socratic-messages { flex: 1; overflow-y: auto; padding: 0.75rem; display: flex; flex-direction: column; gap: 0.5rem; }
+    .socratic-bubble { max-width: 85%; padding: 0.5rem 0.75rem; border-radius: 14px; line-height: 1.5; }
     .socratic-bubble p { margin: 0; }
-    .socratic-bubble-tutor {
-        align-self: flex-start;
-        background: rgba(255, 255, 255, 0.06);
-        border: 1px solid rgba(255, 255, 255, 0.08);
-        color: var(--text-primary);
-        border-bottom-left-radius: 4px;
-    }
-    .socratic-bubble-student {
-        align-self: flex-end;
-        background: linear-gradient(135deg, #6C63FF, #A29BFE);
-        color: white;
-        border-bottom-right-radius: 4px;
-    }
-
+    .socratic-bubble-tutor { align-self: flex-start; background: var(--surface-2); color: var(--ink); border-bottom-left-radius: 4px; }
+    .socratic-bubble-student { align-self: flex-end; background: var(--primary); color: var(--on-primary); border-bottom-right-radius: 4px; }
     .socratic-loading { min-width: 60px; }
-    .socratic-typing {
-        display: flex; gap: 4px; align-items: center; padding: 4px 0;
-    }
-    .socratic-typing span {
-        width: 6px; height: 6px; border-radius: 50%;
-        background: var(--text-muted);
-        animation: loading-pulse 1s ease-in-out infinite;
-    }
-    .socratic-typing span:nth-child(2) { animation-delay: 0.2s; }
-    .socratic-typing span:nth-child(3) { animation-delay: 0.4s; }
-
-    .socratic-input-area {
-        display: flex; align-items: center; gap: 6px;
-        padding: 10px 12px;
-        border-top: 1px solid rgba(255, 255, 255, 0.06);
-        flex-shrink: 0;
-    }
+    .socratic-typing { display: flex; gap: 4px; align-items: center; padding: 4px 0; }
+    .socratic-typing span { width: 6px; height: 6px; border-radius: 50%; background: var(--ink-3); }
+    .socratic-input-area { display: flex; align-items: center; gap: 0.375rem; padding: 0.625rem 0.75rem; border-top: 1px solid var(--border); flex-shrink: 0; }
     .socratic-input {
-        flex: 1; background: rgba(255, 255, 255, 0.04);
-        border: 1px solid rgba(255, 255, 255, 0.08);
-        border-radius: 10px; padding: 8px 12px;
-        color: white; font-size: 0.8rem; outline: none;
-        transition: border-color 0.2s;
+        flex: 1; min-width: 0; min-height: 44px; padding: 0 0.75rem; border-radius: 10px;
+        background: var(--surface); border: 1px solid var(--ink-3); color: var(--ink);
     }
-    .socratic-input:focus { border-color: #6C63FF; }
-    .socratic-input::placeholder { color: var(--text-muted); }
-
+    .socratic-input:focus { border-color: var(--primary); }
+    .socratic-input::placeholder { color: var(--ink-3); }
     .socratic-send-btn, .socratic-mic-btn {
-        width: 32px; height: 32px; border-radius: 10px;
-        display: flex; align-items: center; justify-content: center;
-        border: none; cursor: pointer; font-size: 0.75rem;
-        transition: all 0.2s;
+        width: 44px; height: 44px; flex-shrink: 0; border-radius: 10px; display: flex; align-items: center; justify-content: center; cursor: pointer;
     }
-    .socratic-send-btn {
-        background: #6C63FF; color: white;
-    }
-    .socratic-send-btn:hover { background: #5a52e0; }
-    .socratic-mic-btn {
-        background: rgba(255, 255, 255, 0.04);
-        border: 1px solid rgba(255, 255, 255, 0.08);
-        color: var(--text-secondary);
-    }
-    .socratic-mic-btn:hover { color: white; background: rgba(255, 255, 255, 0.08); }
-    .socratic-mic-active {
-        background: rgba(78, 205, 196, 0.15) !important;
-        border-color: #4ECDC4 !important;
-        color: #4ECDC4 !important;
-        animation: pulse-glow 1s infinite;
-    }
-
-    .socratic-limit-banner {
-        padding: 16px; text-align: center;
-        background: rgba(46, 213, 115, 0.06);
-        border-top: 1px solid rgba(46, 213, 115, 0.2);
-    }
-    .socratic-limit-banner span { font-size: 1.5rem; display: block; margin-bottom: 8px; }
-    .socratic-limit-banner p { font-size: 0.75rem; color: #2ED573; margin: 0; }
-
+    .socratic-send-btn { background: var(--primary); color: var(--on-primary); border: none; }
+    .socratic-send-btn:hover { background: var(--primary-strong); }
+    .socratic-mic-btn { background: var(--surface); border: 1px solid var(--border); color: var(--ink-2); }
+    .socratic-mic-active { background: var(--primary-soft) !important; border-color: var(--primary) !important; color: var(--primary) !important; }
+    .socratic-limit-banner { padding: 1rem; text-align: center; background: var(--success-soft); border-top: 1px solid var(--border); }
+    .socratic-limit-banner span { font-size: 1.5rem; display: block; margin-bottom: 0.5rem; }
+    .socratic-limit-banner p { color: var(--success); margin: 0; }
 </style>
 
 <!-- Pass Chapter Data to JS -->
 <script>
     window.chapterData = {{ chapter|tojson }};
     window.cameraAllowed = {{ session.get('camera_allowed', False)|tojson }};
-    {% set profile = session.get('learning_profile') or {} %}
     // Autistic students are asked before the view changes: an unexpected change can be upsetting.
     window.askBeforeSwitch = {{ 'true' if (profile.get('has_autism') or profile.get('autism_predictability') or profile.get('autism_routine')) else 'false' }};
-    window.cognitiveStyle = "{{ style }}";
-    window.userVoice = "{{ user_voice }}";
-    window.topicId = {{ topic_id }};
-    window.preferredLanguage = "{{ preferred_language }}";
-    
-    // === ACCESSIBILITY TOOLBAR JS ===
-    document.getElementById('font-increase')?.addEventListener('click', () => {
-        const current = parseFloat(getComputedStyle(document.body).fontSize);
-        document.body.style.fontSize = Math.min(current + 2, 28) + 'px';
-        localStorage.setItem('nl_font_size', document.body.style.fontSize);
-    });
-    document.getElementById('font-decrease')?.addEventListener('click', () => {
-        const current = parseFloat(getComputedStyle(document.body).fontSize);
-        document.body.style.fontSize = Math.max(current - 2, 14) + 'px';
-        localStorage.setItem('nl_font_size', document.body.style.fontSize);
-    });
-    const savedFont = localStorage.getItem('nl_font_size');
-    if (savedFont) document.body.style.fontSize = savedFont;
+    window.cognitiveStyle = {{ style|tojson }};
+    window.userVoice = {{ user_voice|tojson }};
+    window.topicId = {{ topic_id|tojson }};
+    window.preferredLanguage = {{ preferred_language|tojson }};
 
-    document.getElementById('break-btn')?.addEventListener('click', () => {
-        const audio = document.querySelector('audio');
-        if (audio) audio.pause();
-        const overlay = document.createElement('div');
-        overlay.setAttribute('role', 'dialog');
-        overlay.setAttribute('aria-modal', 'true');
-        overlay.setAttribute('aria-label', 'Break time');
-        overlay.innerHTML = `<div style="background:rgba(0,0,0,0.85);position:fixed;inset:0;z-index:9999;display:flex;align-items:center;justify-content:center;flex-direction:column;gap:24px;">
-            <h2 style="color:white;font-size:24px;font-family:var(--font-heading);">Take a moment</h2>
-            <p style="color:rgba(255,255,255,0.7);text-align:center;max-width:320px;">Breathe in… 4 counts. Hold… 4 counts. Out… 6 counts.</p>
-            <button onclick="this.closest('div').parentElement.remove()" style="padding:12px 32px;background:linear-gradient(135deg,#FF6B6B,#FF8E53);color:white;border:none;border-radius:12px;font-size:16px;cursor:pointer;min-height:44px;">I'm ready to continue</button>
-        </div>`;
-        document.body.appendChild(overlay);
-        overlay.querySelector('button').focus();
-    });
+    (function () {
+        const dialog = document.getElementById('break-dialog');
+        let returnTo = null;
+        const close = () => {
+            dialog.classList.add('hidden');
+            dialog.classList.remove('flex');
+            if (returnTo) returnTo.focus();
+        };
+        document.getElementById('break-btn').addEventListener('click', (e) => {
+            const audio = document.getElementById('audio-element');
+            if (audio && !audio.paused) audio.pause();
+            returnTo = e.currentTarget;
+            dialog.classList.remove('hidden');
+            dialog.classList.add('flex');
+            document.getElementById('break-done').focus();
+        });
+        document.getElementById('break-done').addEventListener('click', close);
+        dialog.addEventListener('keydown', (e) => {
+            if (e.key === 'Escape') close();
+            if (e.key === 'Tab') { e.preventDefault(); document.getElementById('break-done').focus(); }
+        });
 
-    document.getElementById('toggle-highlight')?.addEventListener('click', function() {
-        document.body.classList.toggle('highlight-sentences');
-        this.setAttribute('aria-pressed', document.body.classList.contains('highlight-sentences'));
-    });
-
-    function dismissModeBanner() {
-        const banner = document.getElementById('mode-switch-banner');
-        if (banner) banner.classList.add('hidden');
-    }
-    
-    // Stub expandViz for compatibility (mindmap removed)  
-    function expandViz() {}
+        document.getElementById('toggle-highlight')?.addEventListener('click', function () {
+            const on = document.body.classList.toggle('highlight-sentences');
+            this.setAttribute('aria-pressed', String(on));
+        });
+    })();
 </script>
 {% endblock %}
 
 {% block scripts %}
+<script src="https://cdn.jsdelivr.net/npm/mermaid@10.6.1/dist/mermaid.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/tone@14.8.49/build/Tone.js"></script>
 {% if session.get('camera_allowed') %}
 <!-- face-api.js reads expressions in the browser. Only loaded when a parent allowed the webcam. -->
 <script src="https://cdn.jsdelivr.net/npm/@vladmandic/face-api@1.7.12/dist/face-api.min.js"></script>
 {% endif %}
 
-<!-- Emotion + Mode Modules -->
 <script src="{{ url_for('static', filename='js/emotion_detector.js') }}"></script>
 <script src="{{ url_for('static', filename='js/story_mode.js') }}"></script>
 <script src="{{ url_for('static', filename='js/simple_mode.js') }}"></script>
-
-<!-- Core Learn Page -->
 <script src="{{ url_for('static', filename='js/learn.js') }}"></script>
-
-<!-- Socratic Tutor -->
 <script src="{{ url_for('static', filename='js/socratic_tutor.js') }}"></script>
 <script>
     document.addEventListener('DOMContentLoaded', () => {

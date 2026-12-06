@@ -1,13 +1,17 @@
-// NeuroLearn AI — Learn Page Controller
-// Handles audio playback, text sync, ambient audio, visualizations,
-// AND emotion detection + adaptive mode switching (Normal/Simple/Story)
+// Lesson page: audio with the text highlighted as it is read, optional background music,
+// the key-ideas diagram, and switching between the lesson, a simpler version and a comic.
+
+const PREFERS_LESS_MOTION = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches
+    || document.documentElement.classList.contains('reduce-motion');
+const PLAY_ICON = '<i class="fas fa-play ml-1" aria-hidden="true"></i>';
+const PAUSE_ICON = '<i class="fas fa-pause" aria-hidden="true"></i>';
+const AGAIN_ICON = '<i class="fas fa-redo" aria-hidden="true"></i>';
+const WAIT_ICON = '<i class="fas fa-spinner fa-spin" aria-hidden="true"></i>';
 
 class NeuroLearnLearnManager {
     constructor() {
         this.audio = document.getElementById('audio-element');
         this.btnPlay = document.getElementById('btn-play');
-        this.canvas = document.getElementById('viz-canvas');
-        this.ctx = this.canvas.getContext('2d');
         this.textContainer = document.getElementById('text-container');
         this.continuePanel = document.getElementById('continue-panel');
         
@@ -17,17 +21,15 @@ class NeuroLearnLearnManager {
         this.mermaidReady = false;
         this.listenedPercentage = 0;
         
-        // Tone.js
+        // Background music (Tone.js): off until the student turns it on
         this.ambientSynth = null;
+        this.ambientLoop = null;
         this.isAmbienceStarted = false;
+        this.ambienceOn = false;
         
         // Audio stream state
         this.audioReady = false;
         this.audioLoading = false;
-        
-        // Audio context for visualizer
-        this.audioContext = null;
-        this.analyser = null;
         
         // === ADAPTIVE MODE STATE ===
         this.currentMode = 'normal'; // 'normal', 'simple', 'story'
@@ -43,8 +45,6 @@ class NeuroLearnLearnManager {
 
     async init() {
         try {
-            console.log("🚀 [LEARN-INIT] Initializing Learn Manager...");
-            
             if (!window.chapterData || !window.chapterData.narration_script) {
                 throw new Error("Chapter data not loaded properly.");
             }
@@ -53,7 +53,6 @@ class NeuroLearnLearnManager {
             this.setupMermaid();
             this.setupEvents();
             this.setupAmbientAudio();
-            this.initVisualizer();
             
             // Load audio asynchronously
             this.loadAudio();
@@ -63,19 +62,14 @@ class NeuroLearnLearnManager {
             if (window.cameraAllowed) this.initEmotionDetector();
             this.initModeRenderers();
             this.setupModeEvents();
-            
-            console.log("✓ [LEARN-INIT] Learn Manager Initialized Successfully");
         } catch (error) {
-            console.error("✗ [LEARN-INIT] Critical Error:", error);
-            const glassContainer = document.querySelector('.glass');
-            if (glassContainer) {
-                glassContainer.innerHTML = `
-                    <div class="text-center py-12">
-                        <p class="text-rose text-lg mb-4">❌ Error Loading Chapter</p>
-                        <p class="text-secondary mb-6">${error.message}</p>
-                        <a href="/chapters" class="btn-primary">Return to Chapters</a>
-                    </div>
-                `;
+            const panel = document.getElementById('normal-mode-content');
+            if (panel) {
+                panel.innerHTML = `
+                    <div class="glass p-8 text-center" role="alert">
+                        <p class="text-lg font-bold text-error mb-4">This lesson didn't load properly.</p>
+                        <a href="/chapters" class="btn-primary px-6 py-3">Back to chapters</a>
+                    </div>`;
             }
         }
     }
@@ -85,15 +79,10 @@ class NeuroLearnLearnManager {
     // ============================
 
     initEmotionDetector() {
-        console.log("🎥 [MODE] Initializing Emotion Detector...");
-        
         this.emotionDetector = new EmotionDetector({
             chapterId: window.chapterData?.chapter_id,
             onStateChange: (newState, prevState, confidence) => {
                 this.handleEmotionChange(newState, prevState, confidence);
-            },
-            onReady: () => {
-                console.log("✓ [MODE] Emotion detector ready");
             }
         });
         
@@ -206,12 +195,10 @@ class NeuroLearnLearnManager {
         const label = document.getElementById('mode-label');
         if (!indicator || !label) return;
         indicator.className = 'mode-indicator' + (mode === 'story' ? ' story-active' : mode === 'simple' ? ' simple-active' : '');
-        label.textContent = mode === 'story' ? 'STORY' : mode === 'simple' ? 'SIMPLE' : 'NORMAL';
+        label.textContent = mode === 'story' ? 'Comic' : mode === 'simple' ? 'Simpler version' : 'Lesson';
     }
 
     async switchToSimple() {
-        console.log("💡 [MODE] Activating Simple Mode...");
-        
         // Hide normal content
         const normalContent = document.getElementById('normal-mode-content');
         if (normalContent) normalContent.classList.add('hidden');
@@ -220,10 +207,7 @@ class NeuroLearnLearnManager {
         this.storyRenderer.hide();
         
         // Pause audio
-        if (this.audio && !this.audio.paused) {
-            this.audio.pause();
-            this.btnPlay.innerHTML = '<i class="fas fa-play ml-1"></i>';
-        }
+        if (this.audio && !this.audio.paused) this.audio.pause();
         
         // Check cache
         if (this.simpleDataCache) {
@@ -242,33 +226,21 @@ class NeuroLearnLearnManager {
                 body: JSON.stringify({ chapter_id: window.chapterData?.chapter_id })
             });
             
-            if (!response.ok) {
-                console.warn(`✗ [MODE] Simple API returned ${response.status}`);
+            const data = await response.json().catch(() => ({}));
+            if (!response.ok || data.error) {
                 this.switchToNormal();
+                this.showAudioStatus(data.error || "The simpler version isn't ready right now. Let's keep going with the lesson.");
                 return;
             }
-            
-            const data = await response.json();
-            
-            if (data.error) {
-                console.error("✗ [MODE] Simple generation failed:", data.error);
-                this.switchToNormal();
-                return;
-            }
-            
             this.simpleDataCache = data;
             this.simpleRenderer.render(data);
-            console.log("✓ [MODE] Simple Mode active");
-            
         } catch (error) {
-            console.error("✗ [MODE] Simple fetch error:", error);
             this.switchToNormal();
+            this.showAudioStatus("The simpler version isn't ready right now. Let's keep going with the lesson.");
         }
     }
 
     async switchToStory() {
-        console.log("📖 [MODE] Activating Story Mode...");
-        
         // Hide normal content
         const normalContent = document.getElementById('normal-mode-content');
         if (normalContent) normalContent.classList.add('hidden');
@@ -277,10 +249,7 @@ class NeuroLearnLearnManager {
         this.simpleRenderer.hide();
         
         // Pause audio
-        if (this.audio && !this.audio.paused) {
-            this.audio.pause();
-            this.btnPlay.innerHTML = '<i class="fas fa-play ml-1"></i>';
-        }
+        if (this.audio && !this.audio.paused) this.audio.pause();
         
         // Check cache
         if (this.storyDataCache) {
@@ -300,7 +269,7 @@ class NeuroLearnLearnManager {
             const data = await response.json().catch(() => ({}));
             if (!response.ok || data.error) {
                 this.switchToNormal();
-                this.showAudioStatus(data.error || "The comic isn't ready right now. Let's keep going with the lesson.", 'loading');
+                this.showAudioStatus(data.error || "The comic isn't ready right now. Let's keep going with the lesson.");
                 return;
             }
             this.storyDataCache = data;
@@ -308,7 +277,7 @@ class NeuroLearnLearnManager {
             this.storyRenderer.loadPictures(window.chapterData?.chapter_id, data.pictures === 'on');
         } catch (error) {
             this.switchToNormal();
-            this.showAudioStatus("The comic isn't ready right now. Let's keep going with the lesson.", 'loading');
+            this.showAudioStatus("The comic isn't ready right now. Let's keep going with the lesson.");
         }
     }
 
@@ -334,7 +303,6 @@ class NeuroLearnLearnManager {
     setupAudioEvents() {
         this.audio.onloadedmetadata = () => {
             const hasValidDuration = this.audio.duration && !isNaN(this.audio.duration) && this.audio.duration !== Infinity;
-            console.log(`✓ [AUDIO] Audio loaded: ${hasValidDuration ? this.formatTime(this.audio.duration) : 'Stream'} duration`);
             this.audioReady = true;
             this.audioLoading = false;
             
@@ -344,26 +312,22 @@ class NeuroLearnLearnManager {
                 document.getElementById('time-display').innerText = `0:00 / ${this.formatTime(this.audio.duration)}`;
             }
             
-            this.btnPlay.disabled = false;
-            this.btnPlay.innerHTML = '<i class="fas fa-play ml-1"></i>';
+            this.setPlayButton('play');
             this.hideAudioStatus();
-            this.connectVisualizerSource();
         };
 
         this.audio.oncanplaythrough = () => {
             if (!this.audioReady) {
                 this.audioReady = true;
                 this.audioLoading = false;
-                this.btnPlay.disabled = false;
-                this.btnPlay.innerHTML = '<i class="fas fa-play ml-1"></i>';
+                this.setPlayButton('play');
                 this.hideAudioStatus();
             }
         };
 
-        this.audio.onerror = (error) => {
-            console.error("❌ [AUDIO-ERROR] Failed to stream audio");
-            this.showAudioStatus("Playback failed. Click READ INSTEAD.", "warning");
-            this.btnPlay.disabled = false;
+        this.audio.onerror = () => {
+            this.showAudioStatus("The audio didn't load. You can read the lesson text instead.", true);
+            this.setPlayButton('play');
             this.audioLoading = false;
         };
     }
@@ -371,7 +335,7 @@ class NeuroLearnLearnManager {
     loadAudio(forceVoice = null) {
         const chapterId = window.chapterData?.chapter_id;
         if (!chapterId) {
-            this.showAudioStatus("No audio available", "warning");
+            this.showAudioStatus("There's no audio for this lesson. You can read the text instead.", true);
             return;
         }
 
@@ -379,52 +343,51 @@ class NeuroLearnLearnManager {
         
         this.audioLoading = true;
         this.audioReady = false;
-        this.showAudioStatus("Tuning neural stream...", "loading");
-        this.btnPlay.disabled = true;
-        this.btnPlay.innerHTML = '<i class="fas fa-spinner fa-spin"></i>';
+        this.showAudioStatus("Getting the audio ready…");
+        this.setPlayButton('wait');
 
         const audioUrl = `/api/audio/stream/${chapterId}?voice=${voice}&_t=${Date.now()}`;
-        console.log(`🔊 [AUDIO-LOAD] Streaming neural voice: ${voice}`);
-        
         this.audio.src = audioUrl;
         this.audio.load();
         this.setupAudioEvents();
     }
 
-    showAudioStatus(message, type) {
-        let statusEl = document.getElementById('audio-status-banner');
-        if (!statusEl) {
-            statusEl = document.createElement('div');
-            statusEl.id = 'audio-status-banner';
-            statusEl.style.cssText = 'position:fixed;top:80px;left:50%;transform:translateX(-50%);z-index:1000;padding:8px 20px;border-radius:99px;font-size:13px;font-weight:600;display:flex;align-items:center;gap:8px;transition:all 0.3s ease;';
-            document.body.appendChild(statusEl);
-        }
-        statusEl.style.background = type === 'warning' ? 'rgba(245, 158, 11, 0.2)' : 'rgba(124, 58, 237, 0.2)';
-        statusEl.style.border = type === 'warning' ? '1px solid rgba(245, 158, 11, 0.4)' : '1px solid rgba(124, 58, 237, 0.4)';
-        statusEl.style.color = type === 'warning' ? '#fbbf24' : '#a78bfa';
-        statusEl.innerHTML = message;
-        statusEl.style.opacity = '1';
-        setTimeout(() => statusEl.remove(), 3000);
+    setPlayButton(state) {
+        const looks = {
+            play: [PLAY_ICON, 'Play the lesson'], pause: [PAUSE_ICON, 'Pause the lesson'],
+            again: [AGAIN_ICON, 'Play the lesson again'], wait: [WAIT_ICON, 'Getting the audio ready'],
+        };
+        const [icon, label] = looks[state];
+        this.btnPlay.innerHTML = icon;
+        this.btnPlay.setAttribute('aria-label', label);
+        this.btnPlay.disabled = state === 'wait';
+    }
+
+    // Short messages under the play button. Problems stay until the next message; others fade after a few seconds.
+    showAudioStatus(message, isProblem = false) {
+        const el = document.getElementById('audio-status');
+        if (!el) return;
+        clearTimeout(this.statusTimer);
+        el.textContent = message;
+        el.className = `mb-4 rounded-lg px-3 py-2 ${isProblem ? 'bg-reward-soft' : 'bg-info-soft'}`;
+        if (!isProblem) this.statusTimer = setTimeout(() => this.hideAudioStatus(), 6000);
     }
 
     hideAudioStatus() {
-        const el = document.getElementById('audio-status-banner');
-        if (el) el.remove();
+        document.getElementById('audio-status')?.classList.add('hidden');
     }
 
     parseScript() {
-        console.log("📝 [PARSE-SCRIPT] Starting text parsing...");
         const fullScript = window.chapterData?.narration_script || "No narration provided.";
         
         const sentenceArr = fullScript.match(/[^.!?]+[.!?]+/g) || [fullScript];
-        console.log(`📝 [PARSE-SCRIPT] Split into ${sentenceArr.length} sentences`);
         
         this.textContainer.innerHTML = '';
         this.sentences = [];
         
         sentenceArr.forEach((s, i) => {
             const div = document.createElement('div');
-            div.className = 'sentence upcoming text-lg leading-relaxed';
+            div.className = 'sentence upcoming';
             div.id = `sent-${i}`;
             div.innerText = s.trim();
             div.onclick = () => this.jumpTo(i);
@@ -466,12 +429,17 @@ class NeuroLearnLearnManager {
             }
         };
 
-        this.audio.onplay = () => this.startAmbience();
-        this.audio.onpause = () => this.stopAmbience();
-        
+        this.audio.onplay = () => {
+            this.setPlayButton('pause');
+            if (this.ambienceOn) this.startAmbience();
+        };
+        this.audio.onpause = () => {
+            if (!this.audio.ended) this.setPlayButton('play');
+            this.stopAmbience();
+        };
+
         this.audio.onended = () => {
-            console.log("✓ [AUDIO] Playback ended");
-            this.btnPlay.innerHTML = '<i class="fas fa-redo ml-1"></i>';
+            this.setPlayButton('again');
             this.listenedPercentage = 100;
             this.revealContinue();
         };
@@ -489,29 +457,33 @@ class NeuroLearnLearnManager {
             this.textContainer.scrollTop = this.textContainer.scrollHeight;
         };
 
+        const ambienceToggle = document.getElementById('ambience-toggle');
+        const volumeRow = document.getElementById('ambience-volume-row');
         const volSlider = document.getElementById('ambience-vol');
-        if (volSlider) {
-            volSlider.oninput = (e) => {
-                if (this.ambientSynth) {
-                    try { Tone.getDestination().volume.value = e.target.value; } catch (err) {}
-                }
-            };
+        if (!this.ambientSynth) {
+            ambienceToggle.closest('div').hidden = true;  // music library didn't load
         }
+        ambienceToggle.onclick = () => {
+            this.ambienceOn = !this.ambienceOn;
+            ambienceToggle.setAttribute('aria-checked', String(this.ambienceOn));
+            volumeRow.hidden = !this.ambienceOn;
+            if (this.ambienceOn && !this.audio.paused) this.startAmbience();
+            if (!this.ambienceOn) this.stopAmbience();
+        };
+        volSlider.oninput = (e) => {
+            try { Tone.getDestination().volume.value = Number(e.target.value); } catch (err) { /* music unavailable */ }
+        };
     }
 
     togglePlay() {
         if (!this.audioReady) return;
         
         if (this.audio.paused) {
-            console.log("▶️ [PLAY] Starting playback");
-            this.audio.play().catch(err => {
-                 this.showAudioStatus("Playback blocked by browser.", "warning");
+            this.audio.play().catch(() => {
+                this.showAudioStatus("The browser stopped the audio from playing. Press play again.", true);
             });
-            this.btnPlay.innerHTML = '<i class="fas fa-pause"></i>';
         } else {
-            console.log("⏸️ [PLAY] Pausing playback");
             this.audio.pause();
-            this.btnPlay.innerHTML = '<i class="fas fa-play ml-1"></i>';
         }
     }
 
@@ -531,7 +503,7 @@ class NeuroLearnLearnManager {
                 if (i < newIdx) s.classList.add('past');
                 else if (i === newIdx) {
                     s.classList.add('active');
-                    s.scrollIntoView({ behavior: 'smooth', block: 'center' });
+                    s.scrollIntoView({ behavior: PREFERS_LESS_MOTION() ? 'auto' : 'smooth', block: 'nearest' });
                 }
                 else s.classList.add('upcoming');
             });
@@ -557,57 +529,42 @@ class NeuroLearnLearnManager {
     revealContinue() {
         const panel = this.continuePanel;
         panel.classList.remove('hidden');
-        setTimeout(() => {
-            panel.classList.remove('opacity-0', 'translate-y-4');
-        }, 50);
+        requestAnimationFrame(() => panel.classList.remove('opacity-0'));
     }
 
     setupMermaid() {
-        try {
-            console.log("📊 [SETUP-MERMAID] Initializing mermaid...");
-            mermaid.initialize({ 
-                startOnLoad: false,
-                theme: 'dark',
-                logLevel: 'error',
-                securityLevel: 'loose',
-                themeVariables: { 
-                    primaryColor: '#7c3aed',
-                    primaryTextColor: '#f1f5f9',
-                    primaryBorderColor: '#06b6d4',
-                    lineColor: '#94a3b8',
-                    background: '#0d0d1a'
-                }
-            });
-            
-            const vizData = window.chapterData?.visualization;
-            const code = vizData?.mermaid_code;
-            const container = document.getElementById('mermaid-container');
-            
-            if (!code || !container) {
-                console.warn("⚠️ [SETUP-MERMAID] No visualization code available");
-                if (container) container.innerHTML = '<div class="text-center py-8"><p class="text-xs text-muted">📊 Interactive diagram not available</p></div>';
-                return;
+        const container = document.getElementById('mermaid-container');
+        const code = window.chapterData?.visualization?.mermaid_code;
+        const unavailable = () => {
+            container.innerHTML = '<p class="text-ink-2 text-center py-6">No diagram for this chapter.</p>';
+        };
+        if (!code || typeof mermaid === 'undefined') { unavailable(); return; }
+
+        const css = getComputedStyle(document.documentElement);
+        const v = (name) => css.getPropertyValue(name).trim();
+        mermaid.initialize({
+            startOnLoad: false,
+            theme: 'base',
+            securityLevel: 'strict',
+            logLevel: 'fatal',
+            fontFamily: v('--font-ui'),
+            themeVariables: {
+                background: v('--surface-2'),
+                primaryColor: v('--primary-soft'),
+                primaryTextColor: v('--ink'),
+                primaryBorderColor: v('--primary'),
+                lineColor: v('--ink-2'),
+                textColor: v('--ink'),
+                fontSize: '16px',
             }
-            
-            console.log("📊 [SETUP-MERMAID] Rendering code:", code.substring(0, 50) + "...");
-            
-            mermaid.render('diagram-svg', code).then(({svg}) => {
-                console.log("✓ [SETUP-MERMAID] Diagram rendered successfully");
+        });
+        mermaid.render('diagram-svg', code)
+            .then(({ svg }) => {
                 container.innerHTML = svg;
+                container.querySelector('svg')?.setAttribute('aria-label', 'Diagram of the key ideas in this chapter');
                 this.mermaidReady = true;
-            }).catch(e => {
-                console.error("❌ [SETUP-MERMAID] Rendering failed:", e.message);
-                container.innerHTML = `
-                    <div class="text-center py-8">
-                        <p class="text-amber text-xs font-bold mb-2">📊 Diagram Unavailable</p>
-                        <p class="text-muted text-[10px]">Interactive diagram has a syntax issue</p>
-                    </div>
-                `;
-                this.mermaidReady = false;
-            });
-        } catch (e) {
-            console.error("❌ [SETUP-MERMAID] Critical error:", e);
-        }
+            })
+            .catch(unavailable);
     }
 
     setupAmbientAudio() {
@@ -624,9 +581,9 @@ class NeuroLearnLearnManager {
                 this.ambientSynth = new Tone.MembraneSynth().toDestination();
             }
             
-            Tone.getDestination().volume.value = -22;
+            Tone.getDestination().volume.value = -28;
         } catch (e) {
-            console.warn("Tone.js setup failed:", e);
+            this.ambientSynth = null;  // no music; the lesson works without it
         }
     }
 
@@ -637,145 +594,20 @@ class NeuroLearnLearnManager {
                 this.isAmbienceStarted = true;
             }
             
-            const style = window.cognitiveStyle;
-            if (style === 'focus') {
-                this.ambientLoop = new Tone.Loop(time => {
-                    this.ambientSynth.triggerAttackRelease(["C3", "E3", "G3", "B3"], "4n", time);
-                }, "2n").start(0);
-            } else {
-                this.ambientLoop = new Tone.Loop(time => {
-                    this.ambientSynth.triggerAttackRelease("C1", "8n", time);
-                }, "4n").start(0);
+            // Made once: making a new loop on every play stacked the music up
+            if (!this.ambientLoop) {
+                this.ambientLoop = window.cognitiveStyle === 'focus'
+                    ? new Tone.Loop(time => this.ambientSynth.triggerAttackRelease(["C3", "E3", "G3", "B3"], "4n", time), "2n").start(0)
+                    : new Tone.Loop(time => this.ambientSynth.triggerAttackRelease("C1", "8n", time), "4n").start(0);
             }
             Tone.Transport.start();
         } catch (e) {
-            console.warn("Ambient audio error:", e);
+            /* music unavailable; the lesson carries on */
         }
     }
 
     stopAmbience() {
-        try {
-            Tone.Transport.pause();
-        } catch (e) {}
-    }
-
-    initVisualizer() {
-        this.canvas.width = this.canvas.clientWidth;
-        this.canvas.height = this.canvas.clientHeight;
-        
-        let phase = 0;
-        const drawIdle = () => {
-            if (this.analyser) return;
-            requestAnimationFrame(drawIdle);
-            
-            const w = this.canvas.width;
-            const h = this.canvas.height;
-            this.ctx.clearRect(0, 0, w, h);
-            
-            const waves = [
-                { amp: h * 0.15, freq: 0.015, speed: 0.02, color: 'rgba(124, 58, 237, 0.3)' },
-                { amp: h * 0.10, freq: 0.025, speed: 0.015, color: 'rgba(6, 182, 212, 0.2)' },
-                { amp: h * 0.08, freq: 0.035, speed: 0.025, color: 'rgba(124, 58, 237, 0.15)' }
-            ];
-            
-            waves.forEach(wave => {
-                this.ctx.beginPath();
-                this.ctx.moveTo(0, h / 2);
-                for (let x = 0; x <= w; x += 2) {
-                    const y = h / 2 + Math.sin(x * wave.freq + phase * (wave.speed * 50)) * wave.amp;
-                    this.ctx.lineTo(x, y);
-                }
-                this.ctx.lineTo(w, h);
-                this.ctx.lineTo(0, h);
-                this.ctx.closePath();
-                
-                const grad = this.ctx.createLinearGradient(0, 0, w, 0);
-                grad.addColorStop(0, wave.color);
-                grad.addColorStop(0.5, wave.color.replace(/[\d.]+\)$/, (parseFloat(wave.color.match(/[\d.]+\)$/)[0]) * 1.5).toFixed(2) + ')'));
-                grad.addColorStop(1, wave.color);
-                this.ctx.fillStyle = grad;
-                this.ctx.fill();
-            });
-            
-            this.ctx.beginPath();
-            this.ctx.moveTo(0, h / 2);
-            for (let x = 0; x <= w; x += 2) {
-                const y = h / 2 + Math.sin(x * 0.02 + phase * 1.0) * (h * 0.12);
-                this.ctx.lineTo(x, y);
-            }
-            this.ctx.strokeStyle = 'rgba(124, 58, 237, 0.5)';
-            this.ctx.lineWidth = 2;
-            this.ctx.stroke();
-            
-            phase += 0.02;
-        };
-        drawIdle();
-        
-        const resize = () => {
-            this.canvas.width = this.canvas.clientWidth;
-            this.canvas.height = this.canvas.clientHeight;
-        };
-        window.addEventListener('resize', resize);
-    }
-
-    connectVisualizerSource() {
-        try {
-            if (this.analyser) return;
-            
-            const audioCtx = new (window.AudioContext || window.webkitAudioContext)();
-            const source = audioCtx.createMediaElementSource(this.audio);
-            this.analyser = audioCtx.createAnalyser();
-            
-            source.connect(this.analyser);
-            this.analyser.connect(audioCtx.destination);
-            this.analyser.fftSize = 256;
-            
-            this.audioContext = audioCtx;
-            
-            const bufferLength = this.analyser.frequencyBinCount;
-            const dataArray = new Uint8Array(bufferLength);
-
-            const draw = () => {
-                requestAnimationFrame(draw);
-                this.analyser.getByteFrequencyData(dataArray);
-                
-                const w = this.canvas.width;
-                const h = this.canvas.height;
-                this.ctx.clearRect(0, 0, w, h);
-
-                const centerY = h / 2;
-                const barWidth = Math.max(2, (w / bufferLength) * 2);
-                let x = 0;
-
-                for (let i = 0; i < bufferLength; i++) {
-                    const value = dataArray[i] / 255;
-                    const barHeight = value * centerY * 0.85;
-                    
-                    const r = 124 - (i / bufferLength) * 60;
-                    const g = 58 + (i / bufferLength) * 120;
-                    const b = 237 - (i / bufferLength) * 25;
-                    const alpha = 0.3 + value * 0.7;
-                    
-                    this.ctx.fillStyle = `rgba(${r}, ${g}, ${b}, ${alpha})`;
-                    
-                    this.ctx.fillRect(x, centerY - barHeight, barWidth - 1, barHeight);
-                    this.ctx.fillRect(x, centerY, barWidth - 1, barHeight * 0.6);
-                    
-                    x += barWidth + 1;
-                    if (x > w) break;
-                }
-                
-                this.ctx.beginPath();
-                this.ctx.moveTo(0, centerY);
-                this.ctx.lineTo(w, centerY);
-                this.ctx.strokeStyle = 'rgba(124, 58, 237, 0.2)';
-                this.ctx.lineWidth = 1;
-                this.ctx.stroke();
-            };
-            draw();
-        } catch (e) {
-            console.warn("Visualizer connection error:", e);
-        }
+        try { Tone.Transport.pause(); } catch (e) { /* music unavailable */ }
     }
 
     formatTime(seconds) {
@@ -783,24 +615,6 @@ class NeuroLearnLearnManager {
         const m = Math.floor(seconds / 60);
         const s = Math.floor(seconds % 60);
         return `${m}:${s < 10 ? '0' : ''}${s}`;
-    }
-}
-
-function expandViz() {
-    const modal = document.getElementById('viz-modal');
-    const container = document.getElementById('modal-container');
-    const source = document.getElementById('mermaid-container');
-    
-    if (modal.classList.contains('hidden')) {
-        container.innerHTML = source.innerHTML;
-        modal.classList.remove('hidden');
-        setTimeout(() => modal.classList.add('opacity-100'), 10);
-    } else {
-        modal.classList.remove('opacity-100');
-        setTimeout(() => {
-            modal.classList.add('hidden');
-            container.innerHTML = '';
-        }, 300);
     }
 }
 
