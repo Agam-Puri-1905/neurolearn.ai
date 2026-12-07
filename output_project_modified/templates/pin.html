@@ -14,6 +14,7 @@
     {% if error %}<div class="form-errors" role="alert">{{ error }}</div>{% endif %}
 
     <form method="POST" action="{{ url_for('accounts.set_pin') if mode == 'set' else url_for('accounts.unlock') }}" class="glass p-6">
+{{ csrf_field() }}
         {% if learner_id %}<input type="hidden" name="learner_id" value="{{ learner_id }}">{% endif %}
         <div class="field">
             <label class="field-label" for="pin">{{ "New PIN (4 to 6 digits)" if mode == "set" else "PIN" }}</label>

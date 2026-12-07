@@ -52,6 +52,7 @@
                         {% endif %}
                         <form method="POST" action="{{ url_for('library.make_draft', chapter_id=chapter.id, version=version) }}"
                               {% if lesson %}onsubmit="return confirm('Replace this lesson with a new AI draft?');"{% endif %}>
+{{ csrf_field() }}
                             <button type="submit" class="underline">{{ "Write a new draft" if lesson else "Write draft" }}</button>
                         </form>
                     </li>
@@ -72,6 +73,7 @@
         </p>
         {% include "_form_errors.html" %}
         <form method="POST" enctype="multipart/form-data">
+{{ csrf_field() }}
             <div class="field">
                 <label class="field-label" for="chapters_csv">CSV file</label>
                 <input class="field-input" type="file" id="chapters_csv" name="chapters_csv" accept=".csv,text/csv" required>

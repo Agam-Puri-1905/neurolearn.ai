@@ -18,6 +18,7 @@
     {% endif %}
 
     <form method="POST">
+{{ csrf_field() }}
         <section class="glass p-6 mb-6" aria-labelledby="lesson-heading">
             <h2 id="lesson-heading" class="text-lg font-bold mb-2">Lesson text</h2>
             <p class="text-sm mb-3" style="color: var(--text-secondary);">Students read and hear this. Fix any wrong fact directly.</p>

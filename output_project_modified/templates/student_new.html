@@ -7,6 +7,7 @@
     {% include "_form_errors.html" %}
 
     <form method="POST" class="glass p-6 md:p-8" novalidate>
+{{ csrf_field() }}
         <div class="field">
             <label class="field-label" for="name">Student's first name</label>
             <input class="field-input" type="text" id="name" name="name" required maxlength="60"

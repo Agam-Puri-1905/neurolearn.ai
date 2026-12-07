@@ -73,6 +73,7 @@
     {% if shared is none %}
         {% if can_share %}
         <form method="POST" class="glass p-6">
+{{ csrf_field() }}
             <h2 class="text-lg font-bold mb-2">Send this report to {{ learner_name }}'s parent</h2>
             <p class="mb-4 text-sm" style="color: var(--text-secondary);">
                 They'll get a private link by email at {{ learner.parent_email }}. They'll see this page as it is now.

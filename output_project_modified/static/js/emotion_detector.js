@@ -90,7 +90,7 @@ class EmotionDetector {
     }
 
     async _loadModels() {
-        const MODEL_URL = 'https://cdn.jsdelivr.net/npm/@vladmandic/face-api@1.7.12/model/';
+        const MODEL_URL = '/static/vendor/face-api/model/';  // served by NeuroLearn itself, so no outside site sees webcam use
 
         await Promise.all([
             faceapi.nets.tinyFaceDetector.loadFromUri(MODEL_URL),

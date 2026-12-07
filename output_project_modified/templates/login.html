@@ -8,6 +8,7 @@
     {% endif %}
 
     <form method="POST" action="{{ url_for('accounts.login') }}" class="glass p-6 md:p-8">
+{{ csrf_field() }}
         <div class="field">
             <label class="field-label" for="login_id">Username or email</label>
             <input class="field-input" type="text" id="login_id" name="login_id" required

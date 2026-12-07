@@ -11,6 +11,7 @@
     {% include "_form_errors.html" %}
 
     <form method="POST" action="{{ url_for('accounts.signup') }}" class="glass p-6 md:p-8" novalidate>
+{{ csrf_field() }}
         <input type="hidden" name="role" value="{{ role }}">
 
         <div class="field">

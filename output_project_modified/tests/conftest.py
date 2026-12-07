@@ -9,6 +9,7 @@ os.environ["DATABASE_PATH"] = os.path.join(tempfile.mkdtemp(), "test.db")
 
 import accounts  # noqa: E402
 import app as app_module  # noqa: E402
+import security  # noqa: E402
 from db import migrate  # noqa: E402
 
 
@@ -18,6 +19,10 @@ def client(tmp_path, monkeypatch):
     monkeypatch.setenv("DATABASE_PATH", str(tmp_path / "test.db"))
     migrate()
     app_module.app.config["TESTING"] = True
+    # Most tests post forms directly; tests/test_security.py turns the forged-post check back on.
+    monkeypatch.setitem(app_module.app.config, "CSRF_ENABLED", False)
+    for limiter in (security.login_failures_per_account, security.login_failures_per_ip, security.signups_per_ip):
+        limiter.hits.clear()
     return app_module.app.test_client()
 
 

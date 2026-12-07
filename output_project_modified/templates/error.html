@@ -1,0 +1,11 @@
+{% extends "base.html" %}
+{% block title %}Please try again | NeuroLearn{% endblock %}
+{% block content %}
+<div class="max-w-lg mx-auto pt-16 pb-16">
+    <section class="glass p-8 text-center">
+        <h1 class="text-2xl font-bold font-heading mb-4">Please try again</h1>
+        <p class="mb-6">{{ message }}</p>
+        <a href="{{ url_for('index') }}" class="btn-primary px-6 py-3">Go to the home page</a>
+    </section>
+</div>
+{% endblock %}

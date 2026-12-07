@@ -30,10 +30,12 @@
             <div class="flex flex-wrap gap-2">
                 {% if learner.consent_status in can_learn %}
                 <form method="POST" action="{{ url_for('accounts.start_student', learner_id=learner.id) }}">
+{{ csrf_field() }}
                     <button type="submit" class="btn-primary py-2 px-5">Start learning as {{ learner.name }}</button>
                 </form>
                 {% elif learner.consent_status == "pending" %}
                 <form method="POST" action="{{ url_for('accounts.resend_consent', learner_id=learner.id) }}">
+{{ csrf_field() }}
                     <button type="submit" class="btn-secondary py-2 px-5">Resend parent email</button>
                 </form>
                 {% endif %}

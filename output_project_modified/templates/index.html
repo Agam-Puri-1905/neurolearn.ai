@@ -21,11 +21,11 @@
                 <div id="upload-idle">
                     <i class="fas fa-cloud-upload-alt text-3xl text-primary mb-4" aria-hidden="true"></i>
                     <h2 id="upload-title" class="text-2xl font-bold font-heading mb-2">Upload your study material</h2>
-                    <p class="text-ink-2 mb-6">A PDF or text file from your textbook or notes. You can also drop it here.</p>
+                    <p class="text-ink-2 mb-6">A PDF, a text file, or a clear photo of a textbook page. You can also drop it here.</p>
                     <div class="flex items-center justify-center gap-3 flex-wrap">
                         <label class="btn-primary px-6 py-3 cursor-pointer focus-within:outline focus-within:outline-2">
                             <i class="fas fa-file-pdf mr-2" aria-hidden="true"></i> Choose a file
-                            <input type="file" id="file-input" class="sr-only" accept=".pdf,.txt">
+                            <input type="file" id="file-input" class="sr-only" accept=".pdf,.txt,.jpg,.jpeg,.png,.webp,image/*">
                         </label>
                         <button type="button" onclick="togglePaste()" class="btn-secondary px-6 py-3">
                             <i class="fas fa-keyboard mr-2" aria-hidden="true"></i> Paste text instead
@@ -37,11 +37,17 @@
                     <i class="fas fa-check-circle text-4xl text-success mb-4" aria-hidden="true"></i>
                     <h2 id="filename-display" class="text-xl font-bold mb-1 break-all"></h2>
                     <p id="word-count-display" class="text-ink-2 mb-6"></p>
-                    <button type="button" onclick="submitUpload()" class="btn-primary px-8 py-3 text-lg">Make my lessons <i class="fas fa-arrow-right ml-2" aria-hidden="true"></i></button>
+                    <button type="button" id="upload-button" onclick="submitUpload()" class="btn-primary px-8 py-3 text-lg">Make my lessons <i class="fas fa-arrow-right ml-2" aria-hidden="true"></i></button>
                 </div>
 
+                <p id="upload-busy" class="text-ink-2 mt-4 hidden" role="status"></p>
+
                 <div id="paste-input-section" class="hidden text-left">
-                    <label for="text-input" class="field-label">Paste your study material</label>
+                    <div id="ocr-check" class="rounded-xl px-4 py-3 bg-info-soft mb-4 hidden" role="status">
+                        <p class="font-semibold">We read this text from your file. Please check it.</p>
+                        <p>Fix any wrong or missing words, then press "Make my lessons". Pictures are read by our AI service and are not stored.</p>
+                    </div>
+                    <label for="text-input" class="field-label" id="text-input-label">Paste your study material</label>
                     <textarea id="text-input" class="field-input h-48 mb-4" placeholder="For example, a chapter from your science textbook"></textarea>
                     <div class="flex justify-between gap-3 flex-wrap">
                         <button type="button" onclick="togglePaste()" class="btn-secondary px-5 py-3">Upload a file instead</button>
@@ -142,11 +148,30 @@
     function togglePaste() {
         document.getElementById('upload-idle').classList.toggle('hidden');
         document.getElementById('paste-input-section').classList.toggle('hidden');
+        document.getElementById('upload-success').classList.add('hidden');
+        document.getElementById('ocr-check').classList.add('hidden');
+    }
+
+    // Text read from a photo or scan is shown for checking before any lessons are made from it.
+    function showTextToCheck(text) {
+        document.getElementById('upload-idle').classList.add('hidden');
+        document.getElementById('upload-success').classList.add('hidden');
+        document.getElementById('paste-input-section').classList.remove('hidden');
+        document.getElementById('ocr-check').classList.remove('hidden');
+        document.getElementById('text-input-label').textContent = 'The text from your file';
+        const box = document.getElementById('text-input');
+        box.value = text;
+        box.focus();
     }
 
     async function sendUpload(formData) {
         const errorBox = document.getElementById('upload-error');
+        const busy = document.getElementById('upload-busy');
+        const button = document.getElementById('upload-button');
         errorBox.classList.add('hidden');
+        button.disabled = true;
+        busy.textContent = 'Reading your file. Photos and scanned pages can take up to a minute.';
+        busy.classList.remove('hidden');
         try {
             const response = await fetch('/upload', { method: 'POST', body: formData });
             const result = await response.json();
@@ -154,10 +179,18 @@
                 window.location.href = result.redirect;
                 return;
             }
+            if (result.ocrText) {
+                busy.classList.add('hidden');
+                button.disabled = false;
+                showTextToCheck(result.ocrText);
+                return;
+            }
             errorBox.textContent = result.error || 'Something went wrong. Please try again.';
         } catch (error) {
             errorBox.textContent = 'We could not reach the server. Check your internet connection and try again.';
         }
+        busy.classList.add('hidden');
+        button.disabled = false;
         errorBox.classList.remove('hidden');
     }
 

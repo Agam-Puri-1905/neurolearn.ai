@@ -18,6 +18,7 @@
                     {{ s.chapters }} chapter{{ "s" if s.chapters != 1 }} ready
                 </p>
                 <form method="POST" action="{{ url_for('library.start') }}">
+{{ csrf_field() }}
                     <input type="hidden" name="class_level" value="{{ s.class_level }}">
                     <input type="hidden" name="subject" value="{{ s.subject }}">
                     <button type="submit" class="btn-primary py-3 px-6">Start Class {{ s.class_level }} {{ s.subject }}</button>

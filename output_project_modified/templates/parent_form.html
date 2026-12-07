@@ -16,6 +16,7 @@
     </div>
 
     <form id="pf-form" action="{{ url_for('parent_form') }}" method="POST" novalidate>
+{{ csrf_field() }}
         <input type="hidden" name="learner_id" value="{{ learner.id }}">
         <!-- ===== STEP 1: IDENTITY ===== -->
         <div class="pf-step" id="pf-step-1" data-step="1">

@@ -44,6 +44,7 @@
     {% if error %}<div class="form-errors" role="alert">{{ error }}</div>{% endif %}
 
     <form method="POST" class="glass p-6">
+{{ csrf_field() }}
         <div class="field">
             <label class="field-label" for="guardian_name">Your full name</label>
             <input class="field-input" type="text" id="guardian_name" name="guardian_name" maxlength="100" autocomplete="name">

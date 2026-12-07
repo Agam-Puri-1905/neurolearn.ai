@@ -282,7 +282,7 @@
 <script src="https://cdn.jsdelivr.net/npm/tone@14.8.49/build/Tone.js"></script>
 {% if session.get('camera_allowed') %}
 <!-- face-api.js reads expressions in the browser. Only loaded when a parent allowed the webcam. -->
-<script src="https://cdn.jsdelivr.net/npm/@vladmandic/face-api@1.7.12/dist/face-api.min.js"></script>
+<script src="{{ url_for('static', filename='vendor/face-api/face-api.min.js') }}"></script>
 {% endif %}
 
 <script src="{{ url_for('static', filename='js/emotion_detector.js') }}"></script>

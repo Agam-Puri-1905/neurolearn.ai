@@ -17,6 +17,7 @@ from itsdangerous import BadSignature, SignatureExpired, URLSafeTimedSerializer
 from werkzeug.security import check_password_hash, generate_password_hash
 
 from db import get_db
+from security import login_failures_per_account, login_failures_per_ip, signups_per_ip, wait_message
 from utils.mailer import EmailNotSent, send_email
 
 bp = Blueprint("accounts", __name__)
@@ -265,6 +266,10 @@ def signup():
         return render_template("signup.html", role=role, errors=[], form={})
 
     form = request.form
+    wait = signups_per_ip.blocked(request.remote_addr)
+    if wait:
+        return render_template("signup.html", role=role, errors=[wait_message(wait)], form=form), 429
+    signups_per_ip.hit(request.remote_addr)   # every try counts, so no one can test thousands of emails
     username = form.get("username", "").strip()
     email = form.get("email", "").strip().lower()
     display_name = form.get("display_name", "").strip()[:60] or username
@@ -341,15 +346,22 @@ def login():
         return render_template("login.html", error=None, login_id="")
 
     login_id = request.form.get("login_id", "").strip()
+    account_key, ip_key = "login:" + login_id.lower(), request.remote_addr
+    wait = login_failures_per_account.blocked(account_key) or login_failures_per_ip.blocked(ip_key)
+    if wait:
+        return render_template("login.html", login_id=login_id, error=wait_message(wait)), 429
     db = get_db()
     user = db.execute(
         "SELECT * FROM users WHERE username = ? OR email = ?", (login_id, login_id.lower())
     ).fetchone()
     if not user or not check_password_hash(user["password_hash"], request.form.get("password", "")):
+        login_failures_per_account.hit(account_key)
+        login_failures_per_ip.hit(ip_key)
         return render_template(
             "login.html", login_id=login_id,
             error="That username or email and password don't match. Please try again.",
         ), 401
+    login_failures_per_account.clear(account_key)
 
     if user["user_type"] in ADULT_ROLES:
         _start_session(user)

@@ -23,7 +23,23 @@
         })();
     </script>
 
+    <meta name="csrf-token" content="{{ csrf_token() }}">
     <script>
+    // Every change the page sends carries this page's secret, so other websites can't send changes as this student.
+    (function () {
+        const token = document.querySelector('meta[name="csrf-token"]').content;
+        const realFetch = window.fetch;
+        window.fetch = function (url, options) {
+            options = options || {};
+            const method = (options.method || 'GET').toUpperCase();
+            const sameSite = new URL(url instanceof Request ? url.url : String(url), location.href).origin === location.origin;
+            if (sameSite && method !== 'GET' && method !== 'HEAD') {
+                options.headers = new Headers(options.headers || {});
+                options.headers.set('X-CSRF-Token', token);
+            }
+            return realFetch.call(this, url, options);
+        };
+    })();
     window.NEURO_PROFILE = {{ session.get('learning_profile', {}) | tojson | safe }};
     </script>
     <script src="{{ url_for('static', filename='js/accessibility_engine.js') }}"></script>

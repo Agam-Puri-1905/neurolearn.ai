@@ -16,6 +16,7 @@
 
         <div class="glass p-6 mb-4">
             <form method="POST">
+{{ csrf_field() }}
                 <button type="submit" class="btn-primary w-full py-3">Send the email again</button>
             </form>
         </div>
@@ -23,6 +24,7 @@
         <details class="glass p-6">
             <summary class="font-semibold cursor-pointer" style="min-height: 44px;">Wrong email address?</summary>
             <form method="POST" class="mt-4">
+{{ csrf_field() }}
                 <div class="field">
                     <label class="field-label" for="parent_email">Parent or guardian's email</label>
                     <input class="field-input" type="email" id="parent_email" name="parent_email" required>

@@ -15,6 +15,9 @@ from db import get_db, migrate
 from accounts import bp as accounts_bp, learner_required, guardian_required, own_learner
 from reports import bp as reports_bp
 from library import bp as library_bp, lesson_for_student, open_topic
+from pilot_stats import bp as pilot_stats_bp
+from security import init_security
+from utils import ocr
 from utils.ai_processor import extract_text_from_pdf, generate_syllabus, process_chapter, call_llm
 from utils.tts_engine import generate_chapter_audio_stream, get_voice_for_language
 from utils.lesson_checks import LessonInvalid, clean_quiz, grade_quiz, xp_for_score
@@ -34,12 +37,27 @@ if not app.secret_key:
 # Session Config
 app.config["SESSION_TYPE"] = "filesystem"
 app.config["SESSION_PERMANENT"] = False
+app.config["SESSION_COOKIE_SAMESITE"] = "Lax"
+app.config["SESSION_COOKIE_SECURE"] = os.getenv("HTTPS") == "1"   # set HTTPS=1 on a server with https://
+app.config["MAX_CONTENT_LENGTH"] = 15 * 1024 * 1024               # biggest upload: 15 MB
+if os.getenv("TRUST_PROXY") == "1":
+    # Behind a hosting proxy, read the student's real address (used by the login limits).
+    from werkzeug.middleware.proxy_fix import ProxyFix
+    app.wsgi_app = ProxyFix(app.wsgi_app, x_for=1, x_proto=1)
 Session(app)
+init_security(app)
+SCANNED_PDF_WORDS = 20   # a PDF with fewer readable words than this is treated as scanned pictures
+
+
+@app.errorhandler(413)
+def upload_too_big(_error):
+    return jsonify({"error": "That file is too big. Please upload a file under 15 MB."}), 413
 
 migrate()
 app.register_blueprint(accounts_bp)
 app.register_blueprint(reports_bp)
 app.register_blueprint(library_bp)
+app.register_blueprint(pilot_stats_bp)
 
 def _save_topic_progress():
     """Persist current session topic progress to user_topics table."""
@@ -194,19 +212,37 @@ def upload():
     if request.form.get("content_type") == "file":
         file = request.files.get("file")
         if not file or not file.filename:
-            return jsonify({"error": "Please choose a PDF or text file."}), 400
+            return jsonify({"error": "Please choose a PDF, a text file or a photo."}), 400
+        name = file.filename.lower()
+        pictures = None
         try:
-            if file.filename.lower().endswith(".txt"):
+            if name.endswith(".txt"):
                 raw_text = file.read().decode("utf-8", errors="replace").strip()
-            else:
+            elif name.endswith(ocr.IMAGE_TYPES):
+                pictures = [file.read()]
+            elif name.endswith(".pdf"):
                 raw_text = extract_text_from_pdf(file)
+                if len(raw_text.split()) < SCANNED_PDF_WORDS:   # a scan: the pages are pictures
+                    file.seek(0)
+                    pictures = ocr.scanned_pdf_pictures(file) or None
+            else:
+                return jsonify({"error": "Please choose a PDF, a text file, or a JPG or PNG photo."}), 400
+            if pictures:
+                text = ocr.read_pictures(pictures)
+                if not text:
+                    return jsonify({"error": "We couldn't find any words. Try a clearer photo taken in good light, "
+                                             "or paste the text instead."}), 400
+                # Never trust OCR blindly: the student or teacher checks the text before lessons are made.
+                return jsonify({"ocrText": text, "pages": len(pictures)})
+        except ocr.OcrError as e:
+            return jsonify({"error": str(e)}), 400
         except ValueError:
             return jsonify({"error": "We couldn't read that file. Please try another PDF, or paste the text instead."}), 400
     else:
         raw_text = request.form.get("text_input", "").strip()
 
     if not raw_text:
-        return jsonify({"error": "We couldn't find any text. If your PDF is a scanned image, please paste the text instead."}), 400
+        return jsonify({"error": "We couldn't find any text. Please try another file, or paste the text instead."}), 400
 
     session["raw_content"] = raw_text
     session["word_count"] = len(raw_text.split())

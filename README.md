@@ -65,3 +65,11 @@ versions: standard, simplified, and calm. Students only see versions a reviewer 
    `python library.py generate --class 7 --subject Science`
    Add `--version calm` for one version only, or `--redo` to rewrite existing lessons.
 4. Review each draft: correct the text and quiz if needed, then **Save and approve**, or **Reject** with a reason.
+
+## Running a pilot
+
+- [docs/DEPLOY.md](docs/DEPLOY.md): free hosting (PythonAnywhere) or a school's own server, HTTPS, daily backups (`tools/backup_db.py`).
+- [docs/TEACHER_GUIDE.md](docs/TEACHER_GUIDE.md): setting up students, computer-lab and single-classroom-screen sessions.
+- [docs/PRIVACY_NOTES_FOR_LAWYER.md](docs/PRIVACY_NOTES_FOR_LAWYER.md): DPDP draft notes and open questions (not legal advice).
+- Owner-only pilot numbers: set `ADMIN_USERNAMES` in `.env`, then open `/admin/pilot`.
+- Photos and scanned PDFs (up to 10 pages) are read with a Groq vision model (`OCR_MODEL`); the text is always shown for checking first.
