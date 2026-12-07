@@ -1216,10 +1216,9 @@ def dna_card(topic_id):
 # STUDY BATTLE — LOCAL BOT SIMULATION (no Firebase, no PeerJS)
 # ============================================================
 
+import copy
 import random
 import string
-import time
-import threading
 
 # ── In-memory room store ─────────────────────────────────────
 _rooms = {}        # room_code -> room dict
@@ -1422,66 +1421,46 @@ CURRICULUM_BANK = {
             "options": ["A) Liver", "B) Lungs", "C) Kidneys", "D) Spleen"],
             "correctAnswer": "C", "explanation": "The kidneys filter about 200 liters of blood per day, removing waste products and excess water to create urine!", "points": 250
         }
-    },
-    "default": {
-        "title": "⚡ Study Battle!",
-        "topic": "General Knowledge",
-        "totalRounds": 4,
-        "rounds": [
-            {
-                "roundNumber": 1, "type": "learn",
-                "title": "Did You Know?",
-                "content": "Learning is most effective when you test yourself rather than just re-reading. This technique is called 'active recall' and studies show it can improve long-term memory by up to 50%!",
-                "funFact": "Your brain forms new connections every time you learn something new — learning literally changes your brain structure! 🧠"
-            },
-            {
-                "roundNumber": 2, "type": "quiz",
-                "title": "Quick Check",
-                "question": "What is the name of the technique where you test yourself to improve memory?",
-                "options": ["A) Passive reading", "B) Active recall", "C) Spaced repetition", "D) Mind mapping"],
-                "correctAnswer": "B", "explanation": "Active recall — testing yourself — is one of the most effective study techniques for long-term retention!", "points": 100
-            },
-            {
-                "roundNumber": 3, "type": "learn",
-                "title": "The Power of Sleep",
-                "content": "Sleep is critical for learning. During sleep, your brain consolidates memories — moving information from short-term to long-term storage. Students who sleep 8+ hours after studying retain significantly more information than those who stay up late cramming.",
-                "funFact": "Einstein reportedly slept 10 hours per night and took regular naps. He believed sleep was essential to his creative thinking! 💤"
-            },
-            {
-                "roundNumber": 4, "type": "quiz",
-                "title": "Sleep & Memory",
-                "question": "What does your brain do with new memories during sleep?",
-                "options": ["A) Deletes them to save space", "B) Consolidates them into long-term storage", "C) Replays them as dreams only", "D) Nothing — sleep is just rest"],
-                "correctAnswer": "B", "explanation": "During sleep, especially deep sleep, your brain actively processes and consolidates new memories into long-term storage!", "points": 100
-            }
-        ],
-        "finalChallenge": {
-            "title": "Final Boss 🔥",
-            "question": "Which study technique involves reviewing material at increasing intervals over time?",
-            "options": ["A) Cramming", "B) Mind mapping", "C) Spaced repetition", "D) Passive rereading"],
-            "correctAnswer": "C", "explanation": "Spaced repetition — reviewing material at growing intervals (1 day, 3 days, 1 week, etc.) — is scientifically proven to be the most efficient way to memorize information long-term!", "points": 250
-        }
     }
 }
 
-BOT_EMOTIONS = ["focused 🎯", "thinking 🤔", "excited 🤩", "confident 😎", "confused 😅"]
-BOT_NAMES = ["NeuroBot 🤖", "StudyBot 🤖", "BrainBot 🤖", "QuizBot 🤖"]
+BOT_NAMES = ["NeuroBot", "StudyBot", "BrainBot", "QuizBot"]
 
 
-def _pick_curriculum(topic: str) -> dict:
-    """Match user topic to a hardcoded curriculum or return default."""
-    t = topic.lower().strip()
-    for key in CURRICULUM_BANK:
-        if key in t or t in key:
-            import copy
-            c = copy.deepcopy(CURRICULUM_BANK[key])
-            c["topic"] = topic  # use user's exact phrasing
-            return c
-    import copy
-    c = copy.deepcopy(CURRICULUM_BANK["default"])
-    c["title"] = f"⚡ {topic} Battle!"
-    c["topic"] = topic
-    return c
+BATTLE_TOPICS = {key: key.title() if key != "world war 2" else "World War 2" for key in CURRICULUM_BANK}
+BATTLE_ROOM_HOURS = 2
+
+
+def _pick_curriculum(topic):
+    """The question set for one of the offered topics, or None."""
+    if not isinstance(topic, str) or topic not in CURRICULUM_BANK:
+        return None
+    return copy.deepcopy(CURRICULUM_BANK[topic])
+
+
+def _quiz_round(curriculum, index):
+    """The question asked in round `index` (the final question comes after the other rounds), or None."""
+    rounds = curriculum["rounds"]
+    if isinstance(index, bool) or not isinstance(index, int):
+        return None
+    if 0 <= index < len(rounds):
+        return rounds[index] if rounds[index].get("type") == "quiz" else None
+    return curriculum["finalChallenge"] if index == len(rounds) else None
+
+
+def _without_answers(curriculum):
+    """What the browser may see before answering: questions and options, not the answers."""
+    public = copy.deepcopy(curriculum)
+    for question in public["rounds"] + [public["finalChallenge"]]:
+        question.pop("correctAnswer", None)
+        question.pop("explanation", None)
+    return public
+
+
+def _own_room(room_code):
+    """The game, only if it belongs to the student asking. Call with _rooms_lock held."""
+    room = _rooms.get(room_code)
+    return room if room and room["learnerId"] == session.get("learner_id") else None
 
 
 def generate_room_code() -> str:
@@ -1533,155 +1512,113 @@ def _make_bot_plan(curriculum: dict) -> list:
 @app.route("/study-battle")
 @learner_required
 def study_battle_lobby():
-    user_id = session.get("user_id")
-    username = session.get("username")
-    display_name = session.get("display_name") or username
     return render_template("study_battle.html",
-        user_id=user_id,
-        username=username,
-        display_name=display_name,
-        page="lobby"
-    )
+                           topics=BATTLE_TOPICS,
+                           display_name=session.get("student_name") or "You",
+                           timed=quiz_is_timed(session.get("learning_profile")))
 
 
 @app.route("/api/battle/create-room", methods=["POST"])
 @learner_required
 def battle_create_room():
-    user_id = session.get("user_id")
-    username = session.get("username")
-    display_name = session.get("display_name") or username
-
-    data = request.get_json() or {}
-    topic = data.get("topic", "").strip()
-    duration = int(data.get("duration", 30))
-
-    if not topic:
-        return jsonify({"error": "Topic is required"}), 400
+    data = request.get_json(silent=True) or {}
+    curriculum = _pick_curriculum(data.get("topic"))
+    if not curriculum:
+        return jsonify({"error": "Please choose one of the topics on the page."}), 400
 
     room_code = generate_room_code()
-    curriculum = _pick_curriculum(topic)
-    bot_plan = _make_bot_plan(curriculum)
     bot_name = random.choice(BOT_NAMES)
-
     room = {
         "roomCode": room_code,
-        "topic": topic,
-        "duration": duration,
-        "hostUserId": user_id,
-        "hostUsername": username,
-        "hostDisplayName": display_name,
+        "learnerId": session["learner_id"],
         "status": "active",
         "curriculum": curriculum,
         "createdAt": time.time(),
-        # Player state
         "playerScore": 0,
-        "playerRound": 0,
-        # Bot state
+        "playerAnswered": {},       # round_index -> True
         "botName": bot_name,
         "botScore": 0,
         "botRound": 0,
-        "botEmotion": "focused 🎯",
-        "botPlan": bot_plan,
-        "botRoundStartTimes": {},   # round_index -> epoch time when round started
-        "botAnswered": {},          # round_index -> True/False
+        "botPlan": _make_bot_plan(curriculum),
+        "botRoundStartTimes": {},   # round_index -> when the question appeared
+        "botAnswered": {},          # round_index -> True
     }
-
+    cutoff = time.time() - BATTLE_ROOM_HOURS * 60 * 60
     with _rooms_lock:
+        for code in [c for c, r in _rooms.items() if r["createdAt"] < cutoff]:
+            del _rooms[code]   # games are kept in memory only for a short while
         _rooms[room_code] = room
 
     return jsonify({
         "roomCode": room_code,
-        "topic": topic,
-        "duration": duration,
-        "curriculum": curriculum,
+        "topic": BATTLE_TOPICS[data["topic"]],
+        "curriculum": _without_answers(curriculum),
         "botName": bot_name,
-        "status": "active"
     })
 
 
-@app.route("/api/battle/state/<room_code>", methods=["GET", "POST"])
+def _battle_snapshot(room):
+    return {"botName": room["botName"], "botScore": room["botScore"], "botRound": room["botRound"],
+            "playerScore": room["playerScore"], "status": room["status"]}
+
+
+@app.route("/api/battle/state/<room_code>")
 @learner_required
 def battle_state(room_code):
-    """
-    GET  → returns current room snapshot (for polling).
-    POST → player submits an answer: {roundIndex, selectedLetter, earnedPoints}
-    """
-    with _rooms_lock:
-        room = _rooms.get(room_code)
-
-    if not room:
-        return jsonify({"error": "Room not found"}), 404
-
-    if request.method == "POST":
-        body = request.get_json() or {}
-        round_idx = body.get("roundIndex", 0)
-        earned = body.get("earnedPoints", 0)
-
-        with _rooms_lock:
-            room = _rooms[room_code]
-            room["playerScore"] += earned
-            room["playerRound"] = round_idx + 1
-            # Mark when this quiz round started (for bot timing)
-            if round_idx not in room["botRoundStartTimes"]:
-                room["botRoundStartTimes"][round_idx] = time.time()
-
-    # Process bot logic
     _tick_bot(room_code)
-
     with _rooms_lock:
-        room = _rooms.get(room_code)
-    if not room:
-        return jsonify({"error": "Room not found"}), 404
+        room = _own_room(room_code)
+        if not room:
+            return jsonify({"error": "This game has ended. Start a new one."}), 404
+        return jsonify(_battle_snapshot(room))
 
-    return jsonify({
-        "roomCode": room_code,
-        "botName": room["botName"],
-        "botScore": room["botScore"],
-        "botRound": room["botRound"],
-        "botEmotion": room["botEmotion"],
-        "playerScore": room["playerScore"],
-        "playerRound": room["playerRound"],
-        "status": room["status"]
-    })
+
+@app.route("/api/battle/answer/<room_code>", methods=["POST"])
+@learner_required
+def battle_answer(room_code):
+    """The student's answer to one question. The server marks it."""
+    body = request.get_json(silent=True) or {}
+    round_idx, answer = body.get("roundIndex"), body.get("answer")
+    with _rooms_lock:
+        room = _own_room(room_code)
+        if not room:
+            return jsonify({"error": "This game has ended. Start a new one."}), 404
+        question = _quiz_round(room["curriculum"], round_idx)
+        letters = [option[0] for option in (question or {}).get("options", [])]
+        if not question or (answer is not None and answer not in letters):
+            return jsonify({"error": "That answer wasn't recognised."}), 400
+        if room["playerAnswered"].get(round_idx):
+            return jsonify({"error": "You've already answered this question."}), 409
+        room["playerAnswered"][round_idx] = True
+        correct = answer == question["correctAnswer"]   # no answer means time ran out
+        earned = question.get("points", 100) if correct else 0
+        room["playerScore"] += earned
+        return jsonify({"correct": correct, "earned": earned, "correctAnswer": question["correctAnswer"],
+                        "explanation": question.get("explanation", ""), **_battle_snapshot(room)})
 
 
 @app.route("/api/battle/start-round", methods=["POST"])
 @learner_required
 def battle_start_round():
-    """Called when a quiz round begins — starts bot's think timer."""
-    body = request.get_json() or {}
-    room_code = body.get("roomCode", "")
-    round_idx = body.get("roundIndex", 0)
-
+    """A question has appeared: the bot starts thinking."""
+    body = request.get_json(silent=True) or {}
+    round_idx = body.get("roundIndex")
     with _rooms_lock:
-        room = _rooms.get(room_code)
-        if room and round_idx not in room["botRoundStartTimes"]:
-            room["botRoundStartTimes"][round_idx] = time.time()
-            # Bot switches to "thinking" emotion
-            room["botEmotion"] = "thinking 🤔"
-
+        room = _own_room(body.get("roomCode", ""))
+        if not room or not _quiz_round(room["curriculum"], round_idx):
+            return jsonify({"error": "This game has ended. Start a new one."}), 404
+        room["botRoundStartTimes"].setdefault(round_idx, time.time())
     return jsonify({"ok": True})
 
 
 @app.route("/api/battle/end", methods=["POST"])
 @learner_required
 def battle_end():
-    body = request.get_json() or {}
-    room_code = body.get("roomCode", "")
+    body = request.get_json(silent=True) or {}
     with _rooms_lock:
-        room = _rooms.get(room_code)
+        room = _own_room(body.get("roomCode", ""))
         if room:
             room["status"] = "complete"
-    return jsonify({"ok": True})
-
-
-@app.route("/api/battle/cancel", methods=["POST"])
-@learner_required
-def battle_cancel():
-    body = request.get_json() or {}
-    room_code = body.get("roomCode", "")
-    with _rooms_lock:
-        _rooms.pop(room_code, None)
     return jsonify({"ok": True})
 
 
@@ -1697,7 +1634,6 @@ def _tick_bot(room_code: str):
 
         now = time.time()
         curriculum = room["curriculum"]
-        all_rounds = curriculum.get("rounds", [])
         plan = room["botPlan"]
 
         for entry in plan:
@@ -1714,14 +1650,7 @@ def _tick_bot(room_code: str):
                 # Bot answers now
                 room["botAnswered"][idx] = True
                 if entry["correct"]:
-                    # Time-based bonus like player
-                    timer_left = max(0, 30 - entry["think_seconds"])
-                    base_pts = 250 if idx >= len(all_rounds) else 100
-                    earned = base_pts + (timer_left * 3)
-                    room["botScore"] += earned
-                    room["botEmotion"] = random.choice(["excited 🤩", "confident 😎"])
-                else:
-                    room["botEmotion"] = random.choice(["confused 😅", "thinking 🤔"])
+                    room["botScore"] += _quiz_round(curriculum, idx).get("points", 100)
 
                 room["botRound"] = idx + 1
 

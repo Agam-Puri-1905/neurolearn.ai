@@ -33,7 +33,7 @@
         </p>
         <ol class="space-y-4">
             {% for chapter in chapters %}
-            <li class="pb-4" style="border-bottom: 1px solid var(--border-color, rgba(128,128,128,0.2));">
+            <li class="pb-4 border-b border-line">
                 <p class="font-semibold mb-2">{{ chapter.chapter_no }}. {{ chapter.title }}</p>
                 <ul class="grid gap-2 md:grid-cols-3">
                     {% for version in versions %}

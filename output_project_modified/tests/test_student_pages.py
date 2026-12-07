@@ -62,3 +62,28 @@ def test_chapters_say_which_are_locked_in_words_not_only_an_icon(anna):
     anna.post("/api/submit-quiz", json={"chapter_id": 1, "answers": [0, 1]})
     page = anna.get("/chapters").get_data(as_text=True)
     assert "1 of 2" in page and "Done:" in page and "Finish chapter 1" not in page
+
+
+ADULT_AND_PUBLIC_PAGES = ["/", "/login", "/signup"]
+
+
+@pytest.mark.parametrize("path", ADULT_AND_PUBLIC_PAGES)
+def test_public_pages_use_the_shared_palette(client, path):
+    page = client.get(path).get_data(as_text=True)
+    assert not HARD_CODED_COLOUR.search(page) and "gradient" not in page and page.count("<h1") == 1
+
+
+def test_landing_page_explains_arcs_and_sdgs_without_clinical_claims(client):
+    page = client.get("/").get_data(as_text=True)
+    assert "ARCS" in page and "SDG 4" in page and "SDG 8" in page and "SDG 10" in page
+    assert "clinical" not in page.lower() and "maximum retention" not in page.lower()
+
+
+def test_profile_form_no_longer_claims_nothing_is_stored(client, outbox):
+    from helpers import dob_for_age, learner_row
+    signup(client, role="parent", age=40, username="asha", email="asha@example.com")
+    client.post("/students/new", data={"name": "Kabir", "date_of_birth": dob_for_age(10), "confirm_guardian": "yes"})
+    kabir = learner_row(name="Kabir")
+    page = client.get(f"/parent-form?learner_id={kabir['id']}").get_data(as_text=True)
+    assert "No data is stored" not in page and "saved to Kabir's account" in page
+    assert not HARD_CODED_COLOUR.search(page)

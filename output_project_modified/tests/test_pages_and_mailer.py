@@ -42,7 +42,7 @@ def test_student_pages_render(client, outbox):
     assert b"waiting for a parent" in client.get("/").data
     client.post(consent_path(outbox[0]), data={"decision": "approve", "guardian_name": "Asha", "confirm_guardian": "yes"})
     client.get("/consent/waiting")
-    assert b"Upload Your Source Material" in client.get("/").data
+    assert b"Upload your study material" in client.get("/").data
     assert client.get("/dashboard").status_code == 200
     assert b"Already answered" in client.get(consent_path(outbox[0])).data
 

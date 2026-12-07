@@ -20,15 +20,14 @@
         <!-- ===== STEP 1: IDENTITY ===== -->
         <div class="pf-step" id="pf-step-1" data-step="1">
             <div class="glass p-8 md:p-10 relative overflow-hidden">
-                <div class="absolute top-0 left-0 w-1 h-32 bg-violet"></div>
                 <div class="mb-8">
-                    <h2 class="text-2xl md:text-3xl font-bold font-heading mb-2">About Your Child</h2>
-                    <p class="text-secondary text-sm">Let's start with the basics. Your answers shape a completely personalized learning experience.</p>
+                    <h2 class="text-2xl md:text-3xl font-bold font-heading mb-2">About {{ learner.name }}</h2>
+                    <p class="text-ink-2">Your answers decide how lessons are paced, worded and shown to {{ learner.name }}.</p>
                 </div>
                 <div class="space-y-6">
                     <div class="grid md:grid-cols-2 gap-6">
                         <div class="space-y-2">
-                            <label for="student_name" class="pf-label">Child's First Name <span class="text-rose" aria-hidden="true">*</span></label>
+                            <label for="student_name" class="pf-label">First name <span class="text-rose" aria-hidden="true">*</span></label>
                             <input type="text" id="student_name" name="student_name" required aria-required="true" minlength="2" class="pf-input" value="{{ learner.name }}" readonly>
                             <p class="field-error hidden" id="err-name" role="alert">Name must be at least 2 characters.</p>
                         </div>
@@ -64,10 +63,9 @@
         <!-- ===== STEP 2: ATTENTION & LEARNING STYLE ===== -->
         <div class="pf-step hidden" id="pf-step-2" data-step="2">
             <div class="glass p-8 md:p-10 relative overflow-hidden">
-                <div class="absolute top-0 left-0 w-1 h-32 bg-cyan"></div>
                 <div class="mb-8">
                     <h2 class="text-2xl md:text-3xl font-bold font-heading mb-2">Attention &amp; Learning Style</h2>
-                    <p class="text-secondary text-sm">Understanding how your child focuses helps us pace content perfectly.</p>
+                    <p class="text-ink-2">How long {{ learner.name }} can focus decides how long each part of a lesson is.</p>
                 </div>
 
                 <fieldset class="pf-fieldset mb-8">
@@ -128,10 +126,9 @@
         <!-- ===== STEP 3: READING, WRITING & PROCESSING ===== -->
         <div class="pf-step hidden" id="pf-step-3" data-step="3">
             <div class="glass p-8 md:p-10 relative overflow-hidden">
-                <div class="absolute top-0 left-0 w-1 h-32 bg-amber"></div>
                 <div class="mb-8">
                     <h2 class="text-2xl md:text-3xl font-bold font-heading mb-2">Reading, Writing &amp; Processing</h2>
-                    <p class="text-secondary text-sm">Select anything that applies — leave unchecked if not relevant.</p>
+                    <p class="text-ink-2">Select anything that applies — leave unchecked if not relevant.</p>
                 </div>
 
                 <fieldset class="pf-fieldset mb-8">
@@ -200,10 +197,9 @@
         <!-- ===== STEP 4: SENSORY, SOCIAL & EMOTIONAL ===== -->
         <div class="pf-step hidden" id="pf-step-4" data-step="4">
             <div class="glass p-8 md:p-10 relative overflow-hidden">
-                <div class="absolute top-0 left-0 w-1 h-32 bg-emerald"></div>
                 <div class="mb-8">
                     <h2 class="text-2xl md:text-3xl font-bold font-heading mb-2">Sensory, Social &amp; Emotional</h2>
-                    <p class="text-secondary text-sm">This helps us create a safe, comfortable learning environment.</p>
+                    <p class="text-ink-2">This helps us create a safe, comfortable learning environment.</p>
                 </div>
 
                 <fieldset class="pf-fieldset mb-8">
@@ -239,31 +235,28 @@
                 <div class="mb-8">
                     <label for="confidence_level" class="pf-label mb-3 block">Confidence with new material</label>
                     <div class="flex items-center gap-4">
-                        <span class="text-xs text-rose font-semibold whitespace-nowrap">Very low</span>
+                        <span class="text-ink-2 whitespace-nowrap">Very low</span>
                         <input type="range" id="confidence_level" name="confidence_level" min="1" max="5" value="3" class="pf-slider flex-1" aria-valuemin="1" aria-valuemax="5" aria-valuenow="3" aria-valuetext="Medium">
-                        <span class="text-xs text-emerald font-semibold whitespace-nowrap">Very high</span>
+                        <span class="text-ink-2 whitespace-nowrap">Very high</span>
                     </div>
-                    <div class="flex justify-between mt-1 px-1">
-                        <span class="text-[10px] text-muted">1</span><span class="text-[10px] text-muted">2</span><span class="text-[10px] text-muted">3</span><span class="text-[10px] text-muted">4</span><span class="text-[10px] text-muted">5</span>
-                    </div>
-                    <p id="confidence-display" class="text-center text-xs text-secondary mt-1">Medium</p>
+                                        <p id="confidence-display" class="text-center text-ink-2 mt-1">Medium</p>
                 </div>
 
                 <div class="mb-6">
-                    <label for="parent_notes" class="pf-label mb-2 block">Additional notes for the AI tutor <span class="text-muted text-xs">(optional, 200 char max)</span></label>
+                    <label for="parent_notes" class="pf-label mb-2 block">Additional notes for the AI tutor <span class="text-ink-2 font-normal">(optional, up to 200 letters)</span></label>
                     <textarea id="parent_notes" name="parent_notes" maxlength="200" rows="3" class="pf-input w-full" placeholder="e.g. Responds well to humor, needs extra time with new vocabulary…"></textarea>
-                    <p class="text-[10px] text-muted text-right mt-1"><span id="notes-count">0</span>/200</p>
+                    <p class="text-ink-2 text-right mt-1"><span id="notes-count">0</span>/200</p>
                 </div>
 
                 <div class="flex flex-col items-center pt-6 gap-4">
                     <div class="flex w-full justify-between">
                         <button type="button" class="btn-secondary px-8 py-3" onclick="pfNext(3)"><i class="fas fa-chevron-left mr-2 text-xs" aria-hidden="true"></i> Back</button>
                         <button type="submit" id="pf-submit" class="btn-primary px-10 py-4 text-lg relative">
-                            <span id="submit-text">Build <span id="submit-name">Your Child</span>'s Learning Profile →</span>
-                            <span id="submit-spinner" class="hidden"><i class="fas fa-circle-notch fa-spin mr-2" aria-hidden="true"></i> Building Profile…</span>
+                            <span id="submit-text">Save {{ learner.name }}'s profile</span>
+                            <span id="submit-spinner" class="hidden"><i class="fas fa-circle-notch fa-spin mr-2" aria-hidden="true"></i> Saving…</span>
                         </button>
                     </div>
-                    <p class="text-[10px] text-muted text-center">All profiling is session-based and strictly private. No data is stored permanently.</p>
+                    <p class="text-ink-2 text-center">This profile is saved to {{ learner.name }}'s account so lessons can adapt. Only you can see or change it.</p>
                 </div>
             </div>
         </div>
@@ -271,68 +264,35 @@
 </div>
 
 <style>
-/* === PARENT FORM WIZARD STYLES === */
-.pf-step { animation: slide-in-up 0.4s ease forwards; }
+/* Learning-profile form, using the shared palette */
 .pf-step.hidden { display: none; }
-
-/* Progress dots */
 .pf-step-dot { display:flex;flex-direction:column;align-items:center;gap:6px; }
-.pf-dot-num { width:36px;height:36px;border-radius:50%;border:2px solid rgba(255,255,255,0.15);display:flex;align-items:center;justify-content:center;font-size:0.8rem;font-weight:700;color:var(--text-muted);transition:all 0.3s; }
-.pf-dot-label { font-size:0.6rem;font-weight:700;text-transform:uppercase;letter-spacing:0.12em;color:var(--text-muted);transition:color 0.3s; }
-.pf-step-dot.active .pf-dot-num { background:var(--violet);border-color:var(--violet);color:white;box-shadow:var(--shadow-violet); }
-.pf-step-dot.active .pf-dot-label { color:var(--violet); }
-.pf-step-dot.done .pf-dot-num { background:var(--emerald);border-color:var(--emerald);color:white; }
-.pf-step-dot.done .pf-dot-label { color:var(--emerald); }
-.pf-step-line { flex:1;max-width:60px;height:2px;background:rgba(255,255,255,0.1); }
-
-/* Inputs */
-.pf-label { font-size:0.85rem;font-weight:600;color:var(--text-secondary);display:block; }
-.pf-input { width:100%;background:rgba(255,255,255,0.05);border:1px solid rgba(255,255,255,0.1);padding:12px 16px;border-radius:10px;color:var(--text-primary);font-size:0.9rem;outline:none;transition:border-color 0.2s;min-height:44px; }
-.pf-input:focus { border-color:var(--violet); }
-.pf-input::placeholder { color:var(--text-muted); }
-select.pf-input { cursor:pointer;appearance:auto; }
-
-/* Fieldset + Legend */
+.pf-dot-num { width:36px;height:36px;border-radius:50%;border:2px solid var(--border);display:flex;align-items:center;justify-content:center;font-weight:700;color:var(--ink-2); }
+.pf-dot-label { font-size:0.875rem;color:var(--ink-2); }
+.pf-step-dot.active .pf-dot-num { background:var(--primary);border-color:var(--primary);color:var(--on-primary); }
+.pf-step-dot.active .pf-dot-label { color:var(--ink);font-weight:600; }
+.pf-step-dot.done .pf-dot-num { background:var(--success-soft);border-color:var(--success);color:var(--success); }
+.pf-step-line { flex:1;max-width:60px;height:2px;background:var(--border); }
+.pf-label { font-weight:600;color:var(--ink);display:block; }
+.pf-input { width:100%;background:var(--surface);border:1px solid var(--ink-3);padding:10px 14px;border-radius:10px;color:var(--ink);font-size:1rem;min-height:44px; }
+.pf-input:focus { border-color:var(--primary); }
+.pf-input[readonly] { background:var(--surface-2); }
 .pf-fieldset { border:none;padding:0;margin:0; }
-.pf-legend { font-size:0.8rem;font-weight:700;color:var(--cyan);text-transform:uppercase;letter-spacing:0.08em;margin-bottom:12px;display:flex;align-items:center; }
-
-/* Radio Cards */
-.pf-radio-card { display:flex;align-items:center;gap:12px;padding:14px 16px;background:rgba(255,255,255,0.03);border:1px solid rgba(255,255,255,0.08);border-radius:12px;cursor:pointer;transition:all 0.2s;min-height:52px; }
-.pf-radio-card:hover { background:rgba(255,255,255,0.06);border-color:rgba(6,182,212,0.3); }
-.pf-radio-card input { accent-color:var(--cyan);width:18px;height:18px;min-width:18px; }
-.pf-radio-card:has(input:checked) { background:rgba(6,182,212,0.08);border-color:rgba(6,182,212,0.4); }
+.pf-legend { font-weight:700;color:var(--ink);margin-bottom:12px;display:flex;align-items:center; }
+.pf-legend i { color:var(--primary); }
+.pf-radio-card, .pf-check-card { display:flex;align-items:center;gap:12px;padding:12px 16px;background:var(--surface);border:2px solid var(--border);border-radius:10px;cursor:pointer;min-height:48px;transition:var(--transition); }
+.pf-radio-card:hover, .pf-check-card:hover { border-color:var(--primary); }
+.pf-radio-card input, .pf-check-card input { accent-color:var(--primary);width:20px;height:20px;min-width:20px; }
+.pf-radio-card:has(input:checked), .pf-check-card:has(input:checked) { background:var(--primary-soft);border-color:var(--primary); }
 .pf-radio-mark { display:none; }
-
-/* Checkbox Cards */
-.pf-check-card { display:flex;align-items:center;gap:12px;padding:12px 16px;background:rgba(255,255,255,0.03);border:1px solid rgba(255,255,255,0.08);border-radius:10px;cursor:pointer;transition:all 0.2s;min-height:48px; }
-.pf-check-card:hover { background:rgba(255,255,255,0.06);border-color:rgba(124,58,237,0.3); }
-.pf-check-card input { accent-color:var(--violet);width:18px;height:18px;min-width:18px; }
-.pf-check-card:has(input:checked) { background:rgba(124,58,237,0.08);border-color:rgba(124,58,237,0.4); }
-.pf-check-card span { font-size:0.85rem;font-weight:500; }
-
-/* Pills */
-.pf-pill { cursor:pointer; }
+.pf-pill { cursor:pointer;position:relative; }
 .pf-pill input { position:absolute;opacity:0;width:0;height:0; }
-.pf-pill span { display:inline-flex;align-items:center;justify-content:center;padding:10px 20px;background:rgba(255,255,255,0.05);border:1px solid rgba(255,255,255,0.1);border-radius:99px;font-size:0.8rem;font-weight:600;color:var(--text-secondary);transition:all 0.2s;min-height:44px;min-width:44px; }
-.pf-pill:hover span { background:rgba(255,255,255,0.08); }
-.pf-pill input:checked + span { background:rgba(124,58,237,0.15);border-color:var(--violet);color:white; }
-.pf-pill input:focus-visible + span { outline:3px solid #7c3aed;outline-offset:3px; }
-
-/* Slider */
-.pf-slider { -webkit-appearance:none;appearance:none;height:8px;background:rgba(255,255,255,0.1);border-radius:4px;outline:none; }
-.pf-slider::-webkit-slider-thumb { -webkit-appearance:none;width:24px;height:24px;border-radius:50%;background:var(--violet);cursor:pointer;box-shadow:0 0 10px rgba(124,58,237,0.4); }
-.pf-slider:focus-visible { outline:3px solid #7c3aed;outline-offset:3px; }
-
-/* Errors */
-.field-error { font-size:0.75rem;color:var(--rose);margin-top:4px; }
-
-/* SR-only */
-.sr-only { position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);border:0; }
-
-@media (prefers-reduced-motion: reduce) {
-    .pf-step { animation: none; }
-    * { transition-duration: 0.01ms !important; animation-duration: 0.01ms !important; }
-}
+.pf-pill span { display:inline-flex;align-items:center;justify-content:center;padding:8px 18px;background:var(--surface);border:2px solid var(--border);border-radius:99px;font-weight:600;color:var(--ink);min-height:44px;min-width:44px; }
+.pf-pill input:checked + span { background:var(--primary-soft);border-color:var(--primary); }
+.pf-pill input:checked + span::before { content:"¹3";margin-right:6px;color:var(--primary); }
+.pf-pill input:focus-visible + span { outline:3px solid var(--primary);outline-offset:2px; }
+.pf-slider { width:100%;accent-color:var(--primary); }
+.field-error { color:var(--error);margin-top:4px; }
 </style>
 {% endblock %}
 
@@ -353,7 +313,7 @@ select.pf-input { cursor:pointer;appearance:auto; }
         nextEl.classList.remove('hidden');
         currentStep = toStep;
         updateDots();
-        window.scrollTo({top:0,behavior:'smooth'});
+        window.scrollTo(0, 0);
         announce('Step ' + toStep + ' of ' + totalSteps + ': ' + nextEl.querySelector('h2').textContent);
     };
 
@@ -362,14 +322,14 @@ select.pf-input { cursor:pointer;appearance:auto; }
             const nameInput = document.getElementById('student_name');
             const errEl = document.getElementById('err-name');
             if (!nameInput.value.trim() || nameInput.value.trim().length < 2) {
-                nameInput.classList.add('border-rose');
+                
                 nameInput.setAttribute('aria-invalid','true');
                 nameInput.setAttribute('aria-describedby','err-name');
                 errEl.classList.remove('hidden');
                 nameInput.focus();
                 return false;
             } else {
-                nameInput.classList.remove('border-rose');
+                
                 nameInput.removeAttribute('aria-invalid');
                 errEl.classList.add('hidden');
             }
@@ -410,15 +370,6 @@ select.pf-input { cursor:pointer;appearance:auto; }
     if (notesArea) {
         notesArea.addEventListener('input', function() {
             notesCount.textContent = this.value.length;
-        });
-    }
-
-    // Live name update on submit button
-    const nameInput = document.getElementById('student_name');
-    const submitName = document.getElementById('submit-name');
-    if (nameInput && submitName) {
-        nameInput.addEventListener('input', function() {
-            submitName.textContent = this.value.trim() || 'Your Child';
         });
     }
 
