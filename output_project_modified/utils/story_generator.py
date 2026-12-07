@@ -4,21 +4,26 @@ Generates manga-style story panels using Groq (text) + Hugging Face (images)
 Also generates simplified content for Simple Mode
 """
 
+import logging
 import os
 import json
 import requests
 import base64
-import re
 from dotenv import load_dotenv
 
+from utils.ai_processor import LIGHT_MODEL, model_setting
+
 load_dotenv()
+
+
+logger = logging.getLogger(__name__)
 
 
 def call_groq(system_prompt, user_prompt):
     """Call Groq API for text generation."""
     groq_key = os.getenv("GROQ_API_KEY")
-    # Use 8b-instant instead of 70b to prevent '429 Too Many Requests' limits
-    model = os.getenv("FALLBACK_MODEL", "llama-3.1-8b-instant")
+    # The lighter model: quick, and its own free-plan allowance (see utils/ai_processor.py)
+    model = model_setting("FALLBACK_MODEL", LIGHT_MODEL)
     
     url = os.getenv("GROQ_BASE_URL", "https://api.groq.com/openai/v1").rstrip("/") + "/chat/completions"
     headers = {"Authorization": f"Bearer {groq_key}", "Content-Type": "application/json"}
@@ -38,7 +43,7 @@ def call_groq(system_prompt, user_prompt):
         content = data.get('choices', [{}])[0].get('message', {}).get('content', '')
         return content
     except Exception as e:
-        print(f"✗ [STORY-GEN] Groq API Error: {str(e)}")
+        logger.warning("story gen failed: %s", type(e).__name__)
         raise e
 
 
@@ -191,7 +196,6 @@ Panel sizes must follow this pattern for the asymmetric bento grid:
 - Panel 6: "full" (full width finale)
 """
     
-    print(f"[STORY-GEN] Writing comic, calm={calm}")
     return clean_story(json.loads(clean_json(call_groq(system_prompt, user_prompt)), strict=False))
 
 
@@ -258,34 +262,30 @@ def generate_manga_image(scene_description, panel_number=1):
     }
     
     try:
-        print(f"🎨 [IMAGE-GEN] Generating manga image for panel {panel_number}...")
         response = requests.post(api_url, headers=headers, json=payload, timeout=120)
         
         if response.status_code == 200:
             image_bytes = response.content
             image_b64 = base64.b64encode(image_bytes).decode('utf-8')
-            print(f"✓ [IMAGE-GEN] Panel {panel_number} image generated ({len(image_bytes)} bytes)")
             return image_b64
         elif response.status_code == 503:
             # Model is loading, try once more after wait
-            print(f"⏳ [IMAGE-GEN] Model loading, retrying...")
             import time
             time.sleep(20)
             response = requests.post(api_url, headers=headers, json=payload, timeout=120)
             if response.status_code == 200:
                 image_bytes = response.content
                 image_b64 = base64.b64encode(image_bytes).decode('utf-8')
-                print(f"✓ [IMAGE-GEN] Panel {panel_number} image generated on retry")
                 return image_b64
             else:
-                print(f"✗ [IMAGE-GEN] Retry failed: {response.status_code}")
+                logger.warning("image gen: failed")
                 return None
         else:
-            print(f"✗ [IMAGE-GEN] Failed: {response.status_code} — {response.text[:200]}")
+            logger.warning("image gen: failed")
             return None
             
     except Exception as e:
-        print(f"✗ [IMAGE-GEN] Error: {str(e)}")
+        logger.warning("image gen failed: %s", type(e).__name__)
         return None
 
 
@@ -313,7 +313,7 @@ def fetch_card_image(query):
             if thumb.get("source"):
                 return {"url": thumb["source"], "attribution": "Wikipedia"}
     except Exception as e:
-        print(f"[SIMPLE-IMG] Wikimedia fetch failed for '{query}': {e}")
+        logger.warning("simple img failed: %s", type(e).__name__)
 
     # Fallback: Picsum (placeholder, always works, seeded by hash for consistency)
     try:
@@ -366,7 +366,6 @@ Return this JSON:
 }}"""
     
     try:
-        print(f"📋 [SIMPLE-GEN] Generating simplified content for: {chapter_title}")
         raw_response = call_groq(system_prompt, user_prompt)
         cleaned = clean_json(raw_response)
         simple_data = json.loads(cleaned, strict=False)
@@ -375,17 +374,15 @@ Return this JSON:
             raise ValueError("Insufficient cards generated")
         
         # Enrich each card with a relevant image
-        print(f"🖼️ [SIMPLE-GEN] Fetching images for {len(simple_data['cards'])} cards...")
         for card in simple_data["cards"]:
             img_query = f"{chapter_title} {card.get('heading', '')}"
             image = fetch_card_image(img_query)
             card["image"] = image  # {'url': ..., 'attribution': ...} or None
         
-        print(f"✓ [SIMPLE-GEN] Generated {len(simple_data['cards'])} simplified cards")
         return simple_data
         
     except Exception as e:
-        print(f"✗ [SIMPLE-GEN] Error: {str(e)}")
+        logger.warning("simple gen failed: %s", type(e).__name__)
         return {
             "simplified_title": f"Let's Learn: {chapter_title}",
             "cards": [

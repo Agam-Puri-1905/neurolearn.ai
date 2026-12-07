@@ -18,7 +18,7 @@ from library import bp as library_bp, lesson_for_student, open_topic
 from pilot_stats import bp as pilot_stats_bp
 from security import init_security
 from utils import ocr
-from utils.ai_processor import extract_text_from_pdf, generate_syllabus, process_chapter, call_llm
+from utils.ai_processor import extract_text_from_pdf, generate_syllabus, process_chapter, call_llm, model_setting
 from utils.tts_engine import generate_chapter_audio_stream, get_voice_for_language
 from utils.lesson_checks import LessonInvalid, clean_quiz, grade_quiz, xp_for_score
 from utils.story_generator import generate_manga_story, generate_manga_image, generate_simplified_content
@@ -79,7 +79,7 @@ def _save_topic_progress():
              topic_id, user_id))
         db.commit()
     except Exception as e:
-        print(f"⚠️ [SAVE-PROGRESS] Error saving topic progress: {e}")
+        app.logger.warning("save progress failed: %s", type(e).__name__)
 
 SOMETHING_WENT_WRONG = "Something went wrong on our side. Please try again."
 LESSON_FAILED = ("We couldn't build a good lesson this time. Please try again. "
@@ -184,7 +184,6 @@ def continue_topic(topic_id):
 
 
     open_topic(db, topic)
-    print(f"✓ [CONTINUE-TOPIC] Restored topic {topic_id}: {topic['topic_title']}")
     return jsonify({"redirect": url_for("chapters")})
 
 @app.route("/api/delete-topic/<int:topic_id>", methods=["POST"])
@@ -354,6 +353,8 @@ def parent_form():
             "confidence_level": confidence_level,
             "confidence_raw": confidence_raw,
             "parent_notes": data.get("parent_notes", "")[:200],
+            # The answers exactly as given, so the form opens filled in next time.
+            "form_answers": _profile_form_answers(data),
         }
         
         db = get_db()
@@ -362,7 +363,41 @@ def parent_form():
         flash(f"{learner['name']}'s learning profile is saved.")
         return redirect(url_for("accounts.students"))
 
-    return render_template("parent_form.html", learner=learner)
+    return render_template("parent_form.html", learner=learner,
+                           saved_answers=_saved_profile_answers(learner["profile_json"]))
+
+
+PROFILE_FORM_SINGLE = ("gender", "home_language", "adhd_diagnosis", "focus_type", "input_mode", "processing_speed",
+                       "session_length", "working_memory", "confidence_level", "parent_notes", "special_interest_other")
+PROFILE_FORM_LISTS = ("needs", "special_interests")
+
+
+def _profile_form_answers(form):
+    answers = {name: form.get(name, "")[:200] for name in PROFILE_FORM_SINGLE if form.get(name)}
+    answers.update({name: [v[:60] for v in form.getlist(name)][:30] for name in PROFILE_FORM_LISTS})
+    return answers
+
+
+def _saved_profile_answers(profile_json):
+    """The form answers to show again. Profiles saved before answers were kept are rebuilt as far as possible."""
+    try:
+        saved = json.loads(profile_json or "{}")
+    except ValueError:
+        return {}
+    if not isinstance(saved, dict) or not saved:
+        return {}
+    if isinstance(saved.get("form_answers"), dict):
+        return saved["form_answers"]
+    rebuilt = {
+        "gender": saved.get("gender"), "home_language": saved.get("home_language"),
+        "focus_type": saved.get("adhd_subtype"), "processing_speed": saved.get("processing_speed_raw"),
+        "working_memory": saved.get("working_memory_severity"), "parent_notes": saved.get("parent_notes"),
+        "session_length": str(saved["session_length_pref"]) if saved.get("session_length_pref") else None,
+        "confidence_level": str(saved["confidence_raw"]) if saved.get("confidence_raw") else None,
+        "needs": [key for key, value in saved.items() if value is True and not key.startswith("has_")],
+        "special_interests": saved.get("special_interests") or [],
+    }
+    return {key: value for key, value in rebuilt.items() if value}
 
 # What a student may pick before a lesson. The first value of each is the default.
 ONBOARDING_NAME_MAX = 40
@@ -427,8 +462,6 @@ def init_pipeline():
     try:
         raw_text = session.get("raw_content", "")
         
-        print(f"DEBUG: init_pipeline called")
-        print(f"DEBUG: raw_content exists: {bool(raw_text)}")
         
         if not raw_text:
             return jsonify({
@@ -438,10 +471,8 @@ def init_pipeline():
         
         
         # Generate syllabus
-        print("DEBUG: Generating syllabus...")
         preferred_language = session.get("preferred_language", "en")
         syllabus = generate_syllabus(raw_text, preferred_language=preferred_language)
-        print(f"DEBUG: Syllabus generated with {len(syllabus.get('chapters', []))} chapters")
         
         # Initialize ai_data if needed
         if "ai_data" not in session:
@@ -466,7 +497,6 @@ def init_pipeline():
                 }
         
         session.modified = True
-        print(f"DEBUG: Session saved with syllabus")
         
         db = get_db()
         cursor = db.execute("""INSERT INTO user_topics
@@ -504,12 +534,10 @@ def generate_chapter(chapter_id):
     """
     try:
         db = get_db()
-        print(f"\n🚀 [GENERATE-CHAPTER] Starting for chapter {chapter_id}")
         
         # Check if chapter is already generated
         existing = _chapter_row(db, chapter_id)
         if existing:
-            print(f"✓ [GENERATE-CHAPTER] Chapter {chapter_id} already cached")
             return jsonify({"status": "cached", "message": "Chapter already generated"})
         
         # Get syllabus and find this chapter
@@ -525,7 +553,7 @@ def generate_chapter(chapter_id):
                 break
         
         if not target_chapter:
-            print(f"✗ [GENERATE-CHAPTER] Chapter {chapter_id} not found in syllabus")
+            app.logger.warning("generate chapter: not found")
             return jsonify({"error": f"Chapter {chapter_id} not found in syllabus"}), 404
         
         if syllabus.get("source") == "library":
@@ -560,10 +588,8 @@ def generate_chapter(chapter_id):
         
         # Generate chapter content
         preferred_language = session.get("preferred_language", "en")
-        print(f"⏳ [GENERATE-CHAPTER] Processing chapter content (Game: {assigned_game}, Lang: {preferred_language})...")
         if full_chapter is None:
             full_chapter = process_chapter(target_chapter, cognitive_style, gender, emotion, learning_profile, raw_text, assigned_game, preferred_language=preferred_language)
-        print(f"✓ [GENERATE-CHAPTER] Chapter content generated, narration length: {len(full_chapter.get('narration_script', ''))}")
         
         # Prepare chapter data
         full_chapter["audio_url"] = "placeholder.mp3"
@@ -573,9 +599,7 @@ def generate_chapter(chapter_id):
         full_chapter["topic_title"] = syllabus.get("topic_title", "Learning Module")
         
         # Save to database FIRST
-        print(f"💾 [GENERATE-CHAPTER] Saving to database...")
         _save_chapter(db, chapter_id, full_chapter)
-        print(f"✓ [GENERATE-CHAPTER] Saved to database successfully")
         
         # Mark as generated in session
         if "ai_data" not in session:
@@ -585,7 +609,6 @@ def generate_chapter(chapter_id):
         session["ai_data"]["chapters_generated"][str(chapter_id)] = True
         session.modified = True
         
-        print(f"✓ [GENERATE-CHAPTER] Completed successfully for chapter {chapter_id}\n")
         return jsonify({
             "status": "success",
             "message": f"Chapter {chapter_id} generated successfully",
@@ -598,24 +621,18 @@ def generate_chapter(chapter_id):
 @app.route("/chapters")
 @learner_required
 def chapters():
-    print(f"DEBUG: /chapters called")
-    print(f"DEBUG: session keys: {list(session.keys())}")
-    print(f"DEBUG: ai_data: {session.get('ai_data')}")
     
     if not session.get("ai_data"):
-        print("DEBUG: ai_data not in session, redirecting to index")
         return redirect(url_for("index"))
     
     syllabus = session.get("ai_data", {}).get("syllabus")
     if not syllabus:
-        print("DEBUG: syllabus not in ai_data, redirecting to index")
         return redirect(url_for("index"))
     
     # Ensure chapter_progress exists
     if "chapter_progress" not in session:
         session["chapter_progress"] = {}
     
-    print(f"DEBUG: /chapters rendering with {len(syllabus.get('chapters', []))} chapters")
     
     return render_template("chapters.html", 
                            syllabus=syllabus,
@@ -634,13 +651,13 @@ def learn(chapter_id):
     
     if not row:
         # Fallback: chapter not found, return to chapters
-        print(f"⚠️ Chapter {chapter_id} not found in database, redirecting to chapters")
+        app.logger.warning("lesson page: not found")
         return redirect(url_for("chapters"))
     
     try:
         chapter = json.loads(row["data_json"])
     except json.JSONDecodeError as e:
-        print(f"⚠️ Failed to parse chapter {chapter_id} JSON: {str(e)}")
+        app.logger.warning("lesson page failed: %s", type(e).__name__)
         return redirect(url_for("chapters"))
     
     # Ensure chapter has all required fields
@@ -662,7 +679,6 @@ def learn(chapter_id):
 @learner_required
 def stream_audio(chapter_id):
     """Generates audio dynamically on the fly without saving"""
-    print(f"\n🔊 [STREAM-AUDIO] Request for chapter {chapter_id}")
     
     voice = request.args.get('voice', 'standard_female')
     
@@ -685,14 +701,13 @@ def stream_audio(chapter_id):
         lang_voice = get_voice_for_language(preferred_language, voice)
         if lang_voice:
             voice = lang_voice  # Override with regional voice
-            print(f"🌐 [STREAM-AUDIO] Using multilingual voice: {voice} for language: {preferred_language}")
         
         # Stream audio via True Chunked Generator (0 latency!)
         audio_stream = generate_chapter_audio_stream(text, voice_id=voice, rate=rate, pitch=pitch)
         return Response(stream_with_context(audio_stream), mimetype="audio/mpeg", direct_passthrough=True)
         
     except Exception as e:
-        print(f"✗ [STREAM-AUDIO] Failed: {str(e)}")
+        app.logger.warning("stream audio failed: %s", type(e).__name__)
         import traceback
         traceback.print_exc()
         return jsonify({"error": SOMETHING_WENT_WRONG}), 500
@@ -700,17 +715,16 @@ def stream_audio(chapter_id):
 @app.route("/game/<int:chapter_id>")
 @learner_required
 def game(chapter_id):
-    print(f"\n🎮 [GAME] Loading game for chapter {chapter_id}")
     db = get_db()
     row = _chapter_row(db, chapter_id)
     if not row:
-        print(f"✗ [GAME] Chapter {chapter_id} not found")
+        app.logger.warning("game: not found")
         return redirect(url_for("chapters"))
     
     try:
         chapter = json.loads(row["data_json"])
     except json.JSONDecodeError as e:
-        print(f"✗ [GAME] Failed to parse chapter: {str(e)}")
+        app.logger.warning("game failed: %s", type(e).__name__)
         return redirect(url_for("chapters"))
     
     # Ensure required fields
@@ -718,10 +732,8 @@ def game(chapter_id):
         chapter["chapter_id"] = chapter_id
     
     if "game_items" not in chapter or not chapter["game_items"]:
-        print(f"⚠️ [GAME] No game_items for chapter {chapter_id}, using empty array")
+        app.logger.warning("game: chapter has no game items")
         chapter["game_items"] = []
-    else:
-        print(f"✓ [GAME] Found {len(chapter.get('game_items', []))} game items")
     
     if "game_type" not in chapter:
         chapter["game_type"] = "true_false_blitz"
@@ -732,9 +744,6 @@ def game(chapter_id):
     if "xp_reward" not in chapter:
         chapter["xp_reward"] = 250
     
-    print(f"   - Game Type: {chapter.get('game_type')}")
-    print(f"   - XP Reward: {chapter.get('xp_reward')}")
-    print(f"   - Game Items: {len(chapter.get('game_items', []))}")
     
     return render_template("game.html", chapter=chapter)
 
@@ -784,31 +793,24 @@ def quiz_is_timed(profile):
 @app.route("/quiz/<int:chapter_id>")
 @learner_required
 def quiz(chapter_id):
-    print(f"\n📝 [QUIZ] Loading quiz for chapter {chapter_id}")
     db = get_db()
     row = _chapter_row(db, chapter_id)
     if not row:
-        print(f"✗ [QUIZ] Chapter {chapter_id} not found")
+        app.logger.warning("quiz: not found")
         return redirect(url_for("chapters"))
     
     try:
         chapter = json.loads(row["data_json"])
     except json.JSONDecodeError as e:
-        print(f"✗ [QUIZ] Failed to parse chapter: {str(e)}")
+        app.logger.warning("quiz failed: %s", type(e).__name__)
         return redirect(url_for("chapters"))
     
     # Ensure required fields
     if "chapter_id" not in chapter:
         chapter["chapter_id"] = chapter_id
     if "quiz_questions" not in chapter or not chapter["quiz_questions"]:
-        print(f"⚠️ [QUIZ] No quiz_questions for chapter {chapter_id}, using empty array")
+        app.logger.warning("quiz: chapter has no questions")
         chapter["quiz_questions"] = []
-    else:
-        print(f"✓ [QUIZ] Found {len(chapter.get('quiz_questions', []))} quiz questions")
-        # Log first question for debugging
-        first_q = chapter["quiz_questions"][0]
-        print(f"   - First Q: {first_q.get('question', 'N/A')[:50]}")
-        print(f"   - Has difficulty: {'difficulty' in first_q}")
     
     if "key_concepts" not in chapter:
         chapter["key_concepts"] = []
@@ -822,17 +824,16 @@ def quiz(chapter_id):
 @app.route("/api/quiz-data/<int:chapter_id>")
 @learner_required
 def quiz_data(chapter_id):
-    print(f"📝 [API-QUIZ-DATA] Request for chapter {chapter_id}")
     db = get_db()
     row = _chapter_row(db, chapter_id)
     if not row:
-        print(f"✗ [API-QUIZ-DATA] Chapter not found")
+        app.logger.warning("api quiz data: not found")
         return jsonify({"error": "No data"}), 404
     
     try:
         chapter = json.loads(row["data_json"])
     except json.JSONDecodeError as e:
-        print(f"✗ [API-QUIZ-DATA] Failed to parse chapter: {str(e)}")
+        app.logger.warning("api quiz data failed: %s", type(e).__name__)
         return jsonify({"error": "Parse error"}), 500
     
     # Lessons saved before answer checks existed may hold broken questions.
@@ -1041,18 +1042,15 @@ def api_generate_simple():
         
         # --- CACHE CHECK ---
         if "simple_data" in chapter and chapter["simple_data"]:
-            print(f"📋 [SIMPLE-API] Returning CACHED simplified content for chapter {chapter_id}")
             return jsonify(chapter["simple_data"])
             
         narration = chapter.get("narration_script", "")
         title = chapter.get("title", "Chapter")
         key_concepts = chapter.get("key_concepts", [])
         
-        print(f"📋 [SIMPLE-API] Generating simplified content for chapter {chapter_id}: {title}")
         
         simple_data = generate_simplified_content(narration, title, key_concepts)
         
-        print(f"✓ [SIMPLE-API] Simplified content generated with {len(simple_data.get('cards', []))} cards")
         
         # --- SAVE TO CACHE ---
         chapter["simple_data"] = simple_data
@@ -1061,7 +1059,7 @@ def api_generate_simple():
         return jsonify(simple_data)
         
     except Exception as e:
-        print(f"✗ [SIMPLE-API] Error: {str(e)}")
+        app.logger.warning("simple api failed: %s", type(e).__name__)
         import traceback
         traceback.print_exc()
         return jsonify({"error": SOMETHING_WENT_WRONG}), 500
@@ -1126,7 +1124,7 @@ def ask_tutor():
         )
         user_prompt = f"<question>\n{question}\n</question>"
 
-        model = os.getenv("TUTOR_MODEL", "llama-3.3-70b-versatile")
+        model = model_setting("TUTOR_MODEL")
         answer = call_llm(system_prompt, user_prompt, model=model).strip().strip('"').strip()
         return jsonify({"success": True, "answer": answer[:1500]})
 
@@ -1236,11 +1234,10 @@ def dna_card(topic_id):
             "learning_style": learning_style
         }
 
-        print(f"🧬 [DNA-CARD] Generated for topic {topic_id}: {result['topic_title']}")
         return jsonify(result)
 
     except Exception as e:
-        print(f"✗ [DNA-CARD] Error: {str(e)}")
+        app.logger.warning("dna card failed: %s", type(e).__name__)
         import traceback
         traceback.print_exc()
         return jsonify({"success": False, "error": SOMETHING_WENT_WRONG}), 500

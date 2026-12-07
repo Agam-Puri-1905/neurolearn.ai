@@ -2,6 +2,7 @@
 # Dynamically streams in-memory without saving files.
 
 import asyncio
+import logging
 import edge_tts
 import re
 
@@ -21,6 +22,9 @@ LANGUAGE_VOICE_MAP = {
     "te": ["te-IN-ShrutiNeural", "te-IN-MohanNeural"],
     "en": None  # Use default VOICE_MAP
 }
+
+logger = logging.getLogger(__name__)
+
 
 def get_voice_for_language(preferred_language, gender_key="standard_female"):
     """Get the appropriate TTS voice for a given language and gender."""
@@ -72,7 +76,6 @@ def generate_chapter_audio_stream(text, voice_id="standard_female", rate="+0%", 
     rate = _parse_rate(rate)
     pitch = _parse_pitch(pitch)
     
-    print(f"🎵 [TTS-STREAM] Starting INSTANT stream with voice={voice}")
     
     q = queue.Queue()
     
@@ -84,17 +87,16 @@ def generate_chapter_audio_stream(text, voice_id="standard_female", rate="+0%", 
                     if chunk["type"] == "audio":
                         q.put(chunk["data"])
             except Exception as e:
-                print(f"✗ [TTS-STREAM] Async Error: {str(e)}")
+                logger.warning("tts stream failed: %s", type(e).__name__)
                 # Try fallback
                 if voice != "en-US-AriaNeural":
                     try:
-                        print(f"🔄 [TTS-STREAM] Retrying with Fallback...")
                         communicate = edge_tts.Communicate(text, "en-US-AriaNeural", rate=rate, pitch=pitch)
                         async for chunk in communicate.stream():
                             if chunk["type"] == "audio":
                                 q.put(chunk["data"])
                     except Exception as e2:
-                        print(f"✗ [TTS-STREAM] Fallback failed: {str(e2)}")
+                        logger.warning("tts stream failed: %s", type(e2).__name__)
             finally:
                 q.put(None) # Signal EOF
                 

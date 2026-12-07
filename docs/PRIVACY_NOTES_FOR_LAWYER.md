@@ -21,7 +21,7 @@ No third-party analytics or advertising tools are used. The owner's "pilot numbe
 
 ## 2. Who else receives data (processors)
 
-- **Groq and OpenRouter (AI services).**
+- **Groq (AI service; OpenRouter only if configured).**
   - They receive the study material and lesson instructions derived from the learning profile. For example: "use short sentences, the reader has ADHD".
   - Photos of textbook pages are sent to Groq to read the text.
   - The student's name is not placed in the AI instructions. A photo could still show a name, for example a name written on a notebook.

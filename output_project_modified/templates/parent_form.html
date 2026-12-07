@@ -384,4 +384,23 @@
     });
 })();
 </script>
+<script>
+// Show the answers saved last time, so saving again doesn't wipe them.
+(function(){
+    const saved = {{ saved_answers|tojson }};
+    const form = document.getElementById('pf-form');
+    Object.entries(saved).forEach(([name, value]) => {
+        const values = (Array.isArray(value) ? value : [value]).map(String);
+        form.querySelectorAll('[name="' + name + '"]').forEach(field => {
+            if (field.type === 'checkbox' || field.type === 'radio') field.checked = values.includes(field.value);
+            else field.value = values[0];
+            field.dispatchEvent(new Event('input', { bubbles: true }));
+            field.dispatchEvent(new Event('change', { bubbles: true }));
+        });
+    });
+    const known = new Set([...form.querySelectorAll('[name="special_interests"]')].map(b => b.value));
+    const other = (saved.special_interests || []).find(v => !known.has(v));
+    if (other && !saved.special_interest_other) form.querySelector('[name="special_interest_other"]').value = other;
+})();
+</script>
 {% endblock %}

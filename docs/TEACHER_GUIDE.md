@@ -8,7 +8,7 @@ NeuroLearn turns a chapter into short, calm lessons with a game and a quiz. It a
 2. **Add each student.** Go to "My students", then "Add a student". Enter the student's first name and date of birth, then confirm that you have the school's or parent's permission.
 3. **Fill in the learning profile for each student.** This includes needs such as ADHD, dyslexia, autism, anxiety or slow processing, and reading preferences. The lessons use it to adapt.
    - Only adults linked to the student can see the profile.
-   - Saving the form again replaces the earlier answers, so fill in every question each time.
+   - To change it later, press "Edit learning profile". The form opens with the saved answers filled in.
 4. **Webcam is off unless a parent turns it on.** If a parent allows it, NeuroLearn reads facial expressions inside the browser to suggest a break. No video is recorded or sent anywhere. Readings are deleted after 30 days.
 5. **Set a 4 to 6 digit PIN.** You enter it to leave "student mode", so a student can't open your teacher pages.
 

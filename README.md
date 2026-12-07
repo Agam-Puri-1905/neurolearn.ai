@@ -66,6 +66,11 @@ versions: standard, simplified, and calm. Students only see versions a reviewer 
    Add `--version calm` for one version only, or `--redo` to rewrite existing lessons.
 4. Review each draft: correct the text and quiz if needed, then **Save and approve**, or **Reject** with a reason.
 
+## Project overview
+
+- [README_CURRENT_BUILD.md](README_CURRENT_BUILD.md): what NeuroLearn is now, how it is built, and every change by phase.
+- [README_ORIGINAL_PROJECT.md](README_ORIGINAL_PROJECT.md): how the original upload worked and the problems found in it.
+
 ## Running a pilot
 
 - [docs/DEPLOY.md](docs/DEPLOY.md): free hosting (PythonAnywhere) or a school's own server, HTTPS, daily backups (`tools/backup_db.py`).

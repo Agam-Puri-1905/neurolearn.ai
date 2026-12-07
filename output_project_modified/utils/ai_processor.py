@@ -1,12 +1,14 @@
 import os
 import json
 import requests
+import logging
 import re
 
 from utils.lesson_checks import GOOD_NARRATION_WORDS, LessonInvalid, clean_chapter, clean_syllabus
 from dotenv import load_dotenv
 
 load_dotenv()
+logger = logging.getLogger(__name__)
 
 def get_ai_client():
     openrouter_key = os.getenv("OPENROUTER_API_KEY")
@@ -107,103 +109,69 @@ def clean_ai_json(raw_text):
     
     return cleaned
 
+# Current Groq models (checked against Groq's live model list on 2026-12-07; the Llama 3 models were retired).
+# Each model has its own free-plan allowance, so lessons, the backup model and photo reading don't use up each other's.
+MAIN_MODEL = "openai/gpt-oss-120b"
+LIGHT_MODEL = "openai/gpt-oss-20b"
+
+
+def model_setting(name, default=MAIN_MODEL):
+    """A model name from .env, or the current default."""
+    return os.getenv(name) or default
+
+
+def _route(model):
+    """Groq unless the name says OpenRouter ("openrouter:<model>" or an "openrouter/..." router name)."""
+    if model.startswith("openrouter:"):
+        return "openrouter", model[len("openrouter:"):]
+    if model.startswith("openrouter/"):
+        return "openrouter", model
+    return "groq", model
+
+
 def call_llm(system_prompt, user_prompt, model=None, retries=5):
+    """Ask the AI service. Retries when busy, then tries the backup model once. Logs no lesson content."""
     import time
     openrouter_key, groq_key = get_ai_client()
-    
-    # 1. MODEL ROUTING LOGIC
-    # OpenRouter models usually contain a "/" 
-    # Groq models are bare
-    is_groq = model and ("/" not in model)
-    
-    if is_groq:
+    model = model or model_setting("SYLLABUS_MODEL")
+    service, model_id = _route(model)
+    if service == "groq":
         url = os.getenv("GROQ_BASE_URL", "https://api.groq.com/openai/v1").rstrip("/") + "/chat/completions"
         headers = {"Authorization": f"Bearer {groq_key}", "Content-Type": "application/json"}
-        api_name = "Groq"
     else:
         url = os.getenv("OPENROUTER_BASE_URL", "https://openrouter.ai/api/v1").rstrip("/") + "/chat/completions"
-        headers = {
-            "Authorization": f"Bearer {openrouter_key}",
-            "HTTP-Referer": "https://neurolearn.ai",
-            "X-Title": "NeuroLearn AI",
-            "Content-Type": "application/json"
-        }
-        api_name = "OpenRouter"
-        if not model:
-            # DYNAMIC FREE ROUTER: Automatically picks the best current FREE model
-            model = os.getenv("PRIMARY_MODEL", "openrouter/free")
+        headers = {"Authorization": f"Bearer {openrouter_key}", "HTTP-Referer": "https://neurolearn.ai",
+                   "X-Title": "NeuroLearn AI", "Content-Type": "application/json"}
 
-    payload = {
-        "model": model,
-        "messages": [
-            {"role": "system", "content": system_prompt},
-            {"role": "user", "content": user_prompt}
-        ]
-    }
-    
-    # Use strict JSON mode ONLY for OpenRouter (it's robust enough), OR for Groq if requested
+    payload = {"model": model_id, "messages": [{"role": "system", "content": system_prompt},
+                                               {"role": "user", "content": user_prompt}]}
     if "json" in system_prompt.lower() or "json" in user_prompt.lower():
         payload["response_format"] = {"type": "json_object"}
 
     last_error = None
-    
-    # Exponential backoff retry loop
     for attempt in range(retries):
         try:
-            print(f"Routing to {api_name} | Model: {model} | Attempt {attempt+1}/{retries}")
             response = requests.post(url, headers=headers, json=payload, timeout=60)
-            
-            # Explicitly catch rate limits before anything else
-            if response.status_code == 429:
-                delay = (2 ** attempt) + 1.5
-                print(f"⚠️ RATE LIMIT 429 from {api_name}. Retrying in {delay} seconds...")
-                time.sleep(delay)
-                response.raise_for_status() # Force the exception to go to except block
-                
-            response.raise_for_status()
-            data = response.json()
-            content = data.get('choices', [{}])[0].get('message', {}).get('content', '')
-            
-            if not content or not content.strip():
-                raise ValueError(f"Empty response from {api_name}")
-            
-            return content
-            
-        except requests.exceptions.HTTPError as e:
-            last_error = e
-            status_code = getattr(response, 'status_code', None) if 'response' in locals() else None
-            print(f"⚠️ HTTP Error ({api_name} | {payload['model']}): {str(e)} | Status: {status_code}")
-            
-            # Retry on 429, 500, 502, 503
-            if status_code in [429, 500, 502, 503, 529]:
-                # Rotate among ACTIVE Groq models on Rate Limit (429) to avoid decommissioning 400s
-                if is_groq and status_code == 429:
-                    if payload["model"] == "llama-3.3-70b-versatile":
-                        payload["model"] = "llama-3.1-8b-instant"
-                    else:
-                        payload["model"] = "llama-3.3-70b-versatile"
-                    print(f"🔄 Rotating to Groq active backup model: {payload['model']}")
-                    
-                delay = (2 ** attempt) + 1.5
-                print(f"🔄 Retrying {api_name} in {delay}s...")
-                time.sleep(delay)
+            if response.status_code in (429, 500, 502, 503, 529):
+                last_error = requests.HTTPError(f"{service} busy ({response.status_code})")
+                time.sleep((2 ** attempt) + 1.5)
                 continue
-            break # Break on 400 Bad Request
-            
+            response.raise_for_status()
+            content = response.json().get("choices", [{}])[0].get("message", {}).get("content", "")
+            if not content or not content.strip():
+                raise ValueError(f"Empty response from {service}")
+            return content
+        except requests.HTTPError as e:
+            last_error = e
+            break   # a wrong request (for example a retired model) won't succeed on retry
         except Exception as e:
             last_error = e
-            print(f"CRITICAL LLM ERROR ({api_name} | {payload['model']}): {str(e)}")
             time.sleep(1)
-            continue
-            
-    print(f"❌ LLM EXHAUSTED after {retries} retries ({api_name} | {model})")
-    
-    # For Groq, we just fail gracefully now as user wants strict Groq usage
-    if not is_groq and "free" not in model:
-        fallback = os.getenv("FALLBACK_MODEL", "llama-3.1-8b-instant")
-        print(f"FALLING BACK TO GROQ | Model: {fallback}")
+
+    logger.warning("AI call failed after retries: %s %s (%s)", service, model_id, type(last_error).__name__)
+    fallback = model_setting("FALLBACK_MODEL", LIGHT_MODEL)
+    if model != fallback:
         return call_llm(system_prompt, user_prompt, model=fallback, retries=2)
-        
     raise last_error
 
 def extract_text_from_pdf(pdf_file):
@@ -258,7 +226,7 @@ def generate_syllabus(raw_text, preferred_language="en"):
       "prerequisite_warning": "string | null"
     }}
     """
-    model = os.getenv("SYLLABUS_MODEL", "llama-3.3-70b-versatile")
+    model = model_setting("SYLLABUS_MODEL")
     return _generate_checked(system_prompt, user_prompt, model, clean_syllabus, "syllabus")
 
 
@@ -271,7 +239,7 @@ def _generate_checked(system_prompt, user_prompt, model, check, label, attempts=
             return check(json.loads(clean_ai_json(raw), strict=False))
         except (json.JSONDecodeError, LessonInvalid) as error:
             problem = error
-            print(f"[{label}] unusable AI answer, attempt {attempt + 1}/{attempts}: {error}")
+            logger.warning("%s: unusable AI answer, attempt %s", label, attempt + 1)
     raise LessonInvalid(f"{label}: {problem}")
 
 
@@ -545,8 +513,7 @@ Return this exact JSON structure:
   "key_concepts": ["concept1", "concept2", "concept3"]
 }}"""
 
-    print(f"[PROCESS-CHAPTER] {len(modifiers)} adaptations, style {cognitive_style}, game {assigned_game}")
-    model = os.getenv("CHAPTER_MODEL", "llama-3.3-70b-versatile")
+    model = model_setting("CHAPTER_MODEL")
 
     def check(d):
         return clean_chapter(d, assigned_game)

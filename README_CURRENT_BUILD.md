@@ -1,0 +1,158 @@
+# NeuroLearn: the current build and everything that changed
+
+This describes NeuroLearn as it is now (December 2026), after the repair and pilot-readiness work (Phases 0 to 6).
+
+- For how the original upload worked, see [README_ORIGINAL_PROJECT.md](README_ORIGINAL_PROJECT.md).
+- For day-to-day commands, see [README.md](README.md).
+- Each phase is one git commit: run `git log --oneline` to list them.
+
+## 1. What NeuroLearn is
+
+A calm learning app for school students, especially students with ADHD, dyslexia, autism, anxiety and other learning differences. It is being prepared for a pilot with a school's special-education teachers.
+
+- **Students** learn from ready-made CBSE lessons (Classes 6 to 10), or from their own material:
+  - a PDF;
+  - a text file;
+  - pasted text;
+  - a photo of a textbook page;
+  - a scanned PDF.
+- **Teachers and parents** set up students, fill in each student's learning profile, give parent consent, and see progress reports.
+- **Each lesson adapts to the student's profile.** It has:
+  - a narrated lesson;
+  - a practice game;
+  - a quiz marked on the server;
+  - optional comic and simple views.
+- **The design follows the ARCS motivation model** (Attention, Relevance, Confidence, Satisfaction) **and UN SDGs 4, 8 and 10.**
+
+## 2. How each person uses it
+
+| Who | What they do |
+|---|---|
+| Teacher or parent (18+) | Signs up, adds students, fills in each learning profile (it opens pre-filled when edited), sets a PIN, and starts "student mode" on a device. Sees progress and emails reports to parents. |
+| Parent of an under-18 student | Gets an email link, confirms they are the guardian, approves or declines, and chooses whether the webcam may be used. |
+| Student | Picks a ready-made lesson or uploads material. If the material was read from a picture, the student checks the text first. Then: lesson, practice game, quiz, results. Study Battle (a friendly quiz against NeuroBot) is optional. |
+| Reviewer (chosen on the server) | Imports the CBSE chapter list, has the AI draft 3 versions per chapter (standard, simplified, calm), edits them, and approves or rejects. Students only see approved ready-made lessons. |
+| Owner | Opens `/admin/pilot` for totals only: accounts, active students, chapters, quizzes and average score. |
+
+## 3. How it is built
+
+| Part | Now |
+|---|---|
+| Server | Python (tested on 3.14), Flask 3.1. `serve.py` (Waitress) runs it on a school server; `wsgi.py` is used on PythonAnywhere. |
+| Code layout | `app.py` covers lessons, quiz, game and Study Battle. The other modules are listed below the table. |
+| Data | SQLite. Changes go through migrations in `db.py` that can be undone. `tools/backup_db.py` makes daily checked copies. |
+| AI text | Groq: `openai/gpt-oss-120b` (main) and `openai/gpt-oss-20b` (backup). Checked against Groq's live list on 8 December 2026. |
+| Reading pictures (OCR) | Groq `qwen/qwen3.8-27b` vision model. Photos and scans of up to 10 pages; the text is always shown for checking. |
+| Voice | Microsoft Edge text-to-speech |
+| Webcam | face-api.js and its model files, served from our own server. Off unless a parent allows it. Analysis happens in the browser only. |
+| Look | "Calm Paper" design: warm paper background, deep teal, Lexend and Atkinson Hyperlegible fonts. Light, dark and high-contrast themes. No looping animation. Tailwind is compiled locally. |
+
+The other modules:
+- `accounts.py`: sign-up, consent, PIN and student mode.
+- `library.py`: ready-made lessons.
+- `reports.py`: progress reports.
+- `security.py`: protection against forged posts and password guessing.
+- `pilot_stats.py`: the owner's pilot numbers.
+- `utils/`: the AI, OCR, voice and lesson checks.
+
+**Why these AI models.** Groq retired the Llama 3 models the app used, and lesson-making had stopped working. Groq gives each model its own free daily allowance. Using one model for lessons, one for backup and one for reading pictures means they don't use up each other's allowance.
+
+The free plan's limits, read from this account's responses on 8 December 2026: 1,000 requests a day and 8,000 tokens a minute, for each model.
+
+## 4. Settings (`.env`)
+
+Copy `.env.example` to `.env`. The most important settings:
+
+| Setting | What it does |
+|---|---|
+| `SECRET_KEY` | Required. The app refuses to start without it. |
+| `GROQ_API_KEY` | Required for lessons, the tutor and photo reading. |
+| `SYLLABUS_MODEL`, `CHAPTER_MODEL`, `TUTOR_MODEL`, `FALLBACK_MODEL`, `OCR_MODEL` | Model names. Leave them blank to use the current defaults. Write `openrouter:<model>` to use OpenRouter instead of Groq. |
+| `SMTP_*`, `MAIL_FROM` | Email for parent consent and reports. Any provider. Without it, links are printed in the terminal, which is for local testing only. |
+| `HTTPS=1`, `TRUST_PROXY=1` | Set these when the app is online behind https. |
+| `ADMIN_USERNAMES` | Who can open `/admin/pilot`. |
+| `EMOTION_LOG_DAYS` | Days to keep webcam mood readings (default 30). |
+| `DATABASE_PATH`, `BACKUP_DIR` | Where the data and its backups live. |
+
+## 5. Running and testing
+
+```
+cd output_project_modified
+python -m venv .venv && .venv\Scripts\activate
+pip install -r requirements-dev.txt
+python -m playwright install chromium-headless-shell     # browser for the game tests
+python -m pytest -q                                      # 411 tests
+python serve.py                                          # http://localhost:8000
+```
+
+How to put it online is in [docs/DEPLOY.md](docs/DEPLOY.md). How teachers use it is in [docs/TEACHER_GUIDE.md](docs/TEACHER_GUIDE.md).
+
+## 6. Everything that changed, phase by phase
+
+**Phase 0: safe start-up and tests**
+- The secret key comes from `.env`. Before, a key written in the code was used.
+- Debug mode and network-wide listening are off by default.
+- Windows log crash fixed.
+- First test suite.
+
+**Phase 1: accounts, consent and separate data**
+- Students give their date of birth. Under 18, a parent must approve by email link before learning, and chooses whether the webcam may be used.
+- Teacher and parent accounts manage students. "Student mode" is locked by the adult's PIN, which locks after 5 wrong tries.
+- Each student's topics, lessons and mood readings are kept apart. Before, everyone shared one lesson list.
+- The public leaderboard, which showed children's names and allowed script injection, was removed. Guest mode was removed.
+- Progress reports: teachers can email a parent a private 30-day link.
+
+**Phase 2: reliable AI**
+- Every AI syllabus and lesson is checked before a student sees it. Broken parts are dropped or retried.
+- Quizzes are marked on the server, so scores can't be faked.
+- AI tutor: child-safety rules, a 300-character limit, and student questions are not logged.
+- The quiz timer is only shown to students without learning needs.
+
+**Phase 3: ready-made CBSE lessons**
+- Reviewers import the chapter list. The AI writes original drafts in 3 versions, with no NCERT text copied. Reviewers edit and approve.
+- Students get the version that suits their profile. No AI call is made, so there is no AI cost per student.
+
+**Phase 4: webcam safeguards**
+- The student only sees "Camera on. Your video stays on this device." and a Turn camera off button.
+- Readings are cleaned and deleted after 30 days. An empty seat no longer counts as "distracted".
+- After 30 seconds of the same reading, the lesson changes once to a comic or simpler view, with a "Go back" button. Autistic students are asked first.
+- Comic and simple views no longer insert AI text as HTML, which closes a script-injection hole.
+
+**Phase 5: Calm Paper design**
+- One palette for every page. All text passes WCAG AA contrast in every theme.
+- No gradients or looping animation. Music is off by default.
+- Keyboard-reachable choices. Honest wording: no "clinical" claims, and ARCS and the SDGs are explained.
+- Study Battle became an honest quiz against a bot: marked on the server, no webcam, no pretend video call, no timer for students with needs.
+
+**Phase 6: pilot readiness**
+
+Stage 1:
+- Photo and scanned-PDF reading (OCR), with a check step.
+- Protection against forged form posts (CSRF).
+- Limits on password guessing and sign-ups.
+- The owner-only pilot numbers page.
+- Webcam files served by NeuroLearn itself.
+- Waitress server, daily backups.
+- Deploy guide, teacher guide, and privacy notes for a lawyer.
+
+Stage 2 (this update):
+- **AI models updated.** Groq had retired `llama-3.3-70b-versatile` and `llama-3.1-8b-instant`, so lesson-making failed with "model not found".
+  - Now: `openai/gpt-oss-120b` with `openai/gpt-oss-20b` as backup.
+  - Model routing was fixed: names with a "/" were wrongly sent to OpenRouter.
+  - A retired or wrong model now switches to the backup at once, instead of retrying five times.
+- **Profile form keeps its answers.** Editing a learning profile opens it pre-filled. Before, saving again wiped earlier answers. Older profiles are rebuilt as far as possible.
+- **Practice game rebuilt with real buttons and menus** instead of a drawing canvas.
+  - It works on a 360-pixel-wide phone, with touch, mouse, keyboard or screen reader, and on a classroom screen.
+  - There is no clock: students press "Next" when ready.
+  - Ordering uses up and down buttons. Matching uses menus. Every game gives feedback in words, not only colour.
+- **Debug messages removed.** About 70 leftover messages were removed or replaced with short warnings. Several were writing student content into the server log: uploaded text, quiz questions and topic titles.
+- **Browser tests with Playwright** for every game type, at phone size and with the keyboard.
+
+## 7. Known gaps (not yet built)
+
+These need the owner's decision first, because they touch user data or need legal wording:
+- deleting an account and its data;
+- downloading a student's data;
+- a published privacy notice and terms page;
+- a written plan for responding to a data breach;
+- a lawyer's review of [docs/PRIVACY_NOTES_FOR_LAWYER.md](docs/PRIVACY_NOTES_FOR_LAWYER.md).
