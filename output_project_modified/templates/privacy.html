@@ -1,0 +1,91 @@
+{% extends "base.html" %}
+{% block title %}Privacy notice | NeuroLearn{% endblock %}
+{% block description %}What NeuroLearn collects about students, teachers and parents, why, who sees it, and how to download or delete it.{% endblock %}
+{% block content %}
+<article class="max-w-3xl mx-auto pt-8 pb-16 privacy-notice">
+    <h1 class="text-2xl md:text-3xl font-bold font-heading mb-2">Privacy notice</h1>
+    <p class="text-ink-2 mb-6">Last updated 8 December 2026.</p>
+
+    <p class="rounded-xl px-4 py-3 bg-info-soft mb-8" role="note">
+        <strong>Draft.</strong> This notice describes exactly what NeuroLearn does today. A lawyer will review it,
+        before students use NeuroLearn in a school, against India's Digital Personal Data Protection Act, 2023.
+    </p>
+
+    <section class="glass p-6 mb-6" aria-labelledby="for-students">
+        <h2 id="for-students" class="text-xl font-bold font-heading mb-3">For students: the short version</h2>
+        <ul class="list-disc pl-6 space-y-2">
+            <li>We keep your name, your lessons and your quiz results so NeuroLearn can help you learn.</li>
+            <li>If you are under 18, a parent must say yes first.</li>
+            <li>The camera is off unless your parent allows it. Your video never leaves your device.</li>
+            <li>We never show adverts and we never sell your information.</li>
+            <li>You, your parent or your teacher can download or delete your information at any time.</li>
+        </ul>
+    </section>
+
+    <section class="mb-8" aria-labelledby="what">
+        <h2 id="what" class="text-xl font-bold font-heading mb-3">What we collect and why</h2>
+        <div class="overflow-x-auto">
+        <table class="w-full text-left border-collapse">
+            <thead><tr class="border-b border-line"><th class="py-2 pr-4" scope="col">Information</th><th class="py-2" scope="col">Why we need it</th></tr></thead>
+            <tbody>
+                <tr class="border-b border-line"><td class="py-2 pr-4">Username, email, password (stored scrambled, never readable)</td><td class="py-2">To sign in</td></tr>
+                <tr class="border-b border-line"><td class="py-2 pr-4">Student's first name and date of birth</td><td class="py-2">To greet the student and check whether a parent must approve</td></tr>
+                <tr class="border-b border-line"><td class="py-2 pr-4">Parent's email (students under 18)</td><td class="py-2">To ask the parent to approve the account</td></tr>
+                <tr class="border-b border-line"><td class="py-2 pr-4">Learning profile filled in by a teacher or parent, such as ADHD, dyslexia, autism, anxiety or reading preferences</td><td class="py-2">To adapt lessons. We treat this as sensitive.</td></tr>
+                <tr class="border-b border-line"><td class="py-2 pr-4">Study material the student uploads</td><td class="py-2">To make lessons from it. Photos are read once and not kept; the text is kept.</td></tr>
+                <tr class="border-b border-line"><td class="py-2 pr-4">Lessons, quiz results, finished chapters and points</td><td class="py-2">To show progress to the student and their teacher or parent</td></tr>
+                <tr class="border-b border-line"><td class="py-2 pr-4">Webcam mood readings: a word such as "focused" and a number, never pictures or video. Only if a parent allows it.</td><td class="py-2">To offer a break or a calmer view. Deleted after {{ mood_days }} days.</td></tr>
+                <tr><td class="py-2 pr-4">Progress reports a teacher emails to a parent</td><td class="py-2">To share progress with the family</td></tr>
+            </tbody>
+        </table>
+        </div>
+        <p class="mt-4">We do not use advertising or tracking tools, and we do not sell or rent anyone's information.
+            Our own page counts only totals, never names.</p>
+    </section>
+
+    <section class="mb-8" aria-labelledby="who">
+        <h2 id="who" class="text-xl font-bold font-heading mb-3">Who sees it</h2>
+        <ul class="list-disc pl-6 space-y-2">
+            <li><strong>The student, and the teacher or parent who manages them.</strong> Nobody else using NeuroLearn can see a student's information.</li>
+            <li><strong>Services that do work for us:</strong>
+                <ul class="list-disc pl-6 mt-2 space-y-1">
+                    <li>Groq, an AI service in the USA: it receives study material, photos of study material, and lesson instructions based on the learning profile (for example "use short sentences"). It does not receive the student's name, but a photo could show one.</li>
+                    <li>Microsoft's text-to-speech service: it receives lesson text to read aloud.</li>
+                    <li>Hugging Face and Wikimedia: they receive picture descriptions or search words taken from the lesson, to draw comic pictures and find pictures for the simple view.</li>
+                    <li>Public content networks (cdnjs and jsDelivr): some page parts such as icons and diagram tools load from them, so they see the device's internet address.</li>
+                    <li>Our email provider: it delivers approval emails and reports.</li>
+                    <li>Our hosting provider: it stores the information.</li>
+                </ul>
+            </li>
+            <li><strong>The webcam picture is never sent anywhere.</strong> It is analysed inside the student's own browser.</li>
+        </ul>
+    </section>
+
+    <section class="mb-8" aria-labelledby="rights">
+        <h2 id="rights" class="text-xl font-bold font-heading mb-3">Your choices</h2>
+        <ul class="list-disc pl-6 space-y-2">
+            <li><strong>See and download:</strong> "My account" lets you download your own data. Teachers and parents can download each student's data from "My students".</li>
+            <li><strong>Correct:</strong> teachers and parents can edit a student's learning profile at any time.</li>
+            <li><strong>Delete:</strong> "My account" lets you delete your own account. Teachers and parents can delete a student from "My students". This removes the information at once. Safety copies (backups) are replaced within {{ backup_days }} days.</li>
+            <li><strong>Withdraw approval:</strong> a parent can ask the teacher to delete the student, or contact us.</li>
+            <li><strong>Turn off the webcam:</strong> the student can turn it off at any time, and it only ever starts with a parent's permission.</li>
+        </ul>
+    </section>
+
+    <section class="mb-8" aria-labelledby="safe">
+        <h2 id="safe" class="text-xl font-bold font-heading mb-3">Keeping it safe</h2>
+        <p>Passwords are stored scrambled. Pages are protected against forged forms. Sign-in locks after repeated wrong passwords.
+            If information is ever exposed, we will tell the people affected without delay, as the law requires.</p>
+    </section>
+
+    <section class="glass p-6" aria-labelledby="contact">
+        <h2 id="contact" class="text-xl font-bold font-heading mb-3">Questions or complaints</h2>
+        {% if support_email %}
+        <p>Email <a class="nav-link" href="mailto:{{ support_email }}">{{ support_email }}</a>. We will reply as soon as we can.</p>
+        {% else %}
+        <p>Contact details will be added here before NeuroLearn is used in a school. Until then, please ask the teacher who set up the account.</p>
+        {% endif %}
+        <p class="mt-3">If you are not happy with our answer, you can complain to the Data Protection Board of India.</p>
+    </section>
+</article>
+{% endblock %}

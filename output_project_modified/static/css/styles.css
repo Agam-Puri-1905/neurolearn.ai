@@ -231,6 +231,31 @@ body {
     border-color: var(--ink-3);
 }
 
+/* For actions that can't be undone: same shape as the other buttons, marked in the error colour and by its words */
+.btn-danger {
+    background: var(--surface);
+    border: 2px solid var(--error);
+    border-radius: var(--radius-btn);
+    color: var(--error);
+    padding: 12px 28px;
+    min-height: 44px;
+    cursor: pointer;
+    font-family: var(--font-heading);
+    font-weight: 700;
+    font-size: 1rem;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+}
+
+.btn-danger:hover { background: var(--error-soft); }
+
+.site-footer {
+    text-align: center;
+    padding: 24px 16px 96px;
+    color: var(--ink-2);
+}
+
 h1, h2, h3, h4, h5 {
     font-family: var(--font-heading);
     letter-spacing: -0.01em;

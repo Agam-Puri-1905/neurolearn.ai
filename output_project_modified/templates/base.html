@@ -79,6 +79,7 @@
                 {% if session.get('locked') %}
                     <a href="{{ url_for('accounts.unlock') }}" class="nav-link" id="nav-exit-student-mode">Exit student mode</a>
                 {% else %}
+                    <a href="{{ url_for('my_data.account') }}" class="nav-link" id="nav-account">My account</a>
                     <a href="/logout" class="nav-link" id="nav-logout">Sign out</a>
                 {% endif %}
             {% elif session.get('user_id') %}
@@ -88,6 +89,7 @@
                 {% if session.get('is_reviewer') %}
                     <a href="{{ url_for('library.review_list') }}" class="nav-link nav-link-main" id="nav-review">Review lessons</a>
                 {% endif %}
+                <a href="{{ url_for('my_data.account') }}" class="nav-link" id="nav-account">My account</a>
                 <a href="/logout" class="nav-link" id="nav-logout">Sign out</a>
             {% else %}
                 <a href="{{ url_for('accounts.login') }}" class="nav-link" id="nav-signin">Sign in</a>
@@ -107,6 +109,10 @@
 
         {% block content %}{% endblock %}
     </main>
+
+    <footer class="site-footer">
+        <a href="{{ url_for('privacy') }}" class="nav-link" id="footer-privacy">Privacy notice</a>
+    </footer>
 
     <!-- Reading settings: theme contrast, motion and text size -->
     <div class="fixed bottom-6 right-6 z-[1000] flex flex-col items-end gap-3">

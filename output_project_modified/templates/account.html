@@ -1,0 +1,33 @@
+{% extends "base.html" %}
+{% block title %}My account | NeuroLearn{% endblock %}
+{% block content %}
+<div class="max-w-xl mx-auto pt-8 pb-16">
+    <h1 class="text-2xl md:text-3xl font-bold font-heading mb-6">My account</h1>
+
+    <section class="glass p-6 mb-6" aria-labelledby="data-title">
+        <h2 id="data-title" class="text-xl font-bold font-heading mb-2">Your data</h2>
+        <p class="mb-4">Download a copy of everything NeuroLearn keeps about {{ "you and your learning" if user.user_type not in ('teacher', 'parent') else "your account" }}.
+            Read how we use it in the <a class="nav-link" href="{{ url_for('privacy') }}">privacy notice</a>.</p>
+        <a href="{{ url_for('my_data.account_data') }}" class="btn-secondary px-6 py-3 inline-block">Download my data</a>
+    </section>
+
+    <section class="glass p-6" aria-labelledby="delete-title">
+        <h2 id="delete-title" class="text-xl font-bold font-heading mb-2">Delete my account</h2>
+        {% if students %}
+        <p class="mb-4">You still manage {{ students }} student{{ "s" if students != 1 }}. Delete them first from
+            <a class="nav-link" href="{{ url_for('accounts.students') }}">My students</a>, so no student is left without an adult.</p>
+        {% else %}
+        <p class="mb-4">This permanently deletes your account and all its data. It can't be undone.</p>
+        <form method="POST" action="{{ url_for('my_data.delete_account') }}">
+            {{ csrf_field() }}
+            <label for="confirm" class="field-label">Type DELETE in capital letters</label>
+            <input id="confirm" name="confirm" class="field-input mb-4" autocomplete="off" required>
+            <label for="password" class="field-label">Your password</label>
+            <input id="password" name="password" type="password" class="field-input mb-4" autocomplete="current-password" required>
+            <button type="submit" class="btn-danger px-6 py-3">Delete my account</button>
+        </form>
+        {% endif %}
+        {% if error %}<p class="text-error mt-4" role="alert">{{ error }}</p>{% endif %}
+    </section>
+</div>
+{% endblock %}

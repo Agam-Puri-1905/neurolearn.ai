@@ -62,6 +62,7 @@
                       when {{ learner.name }} seems stressed or bored.</span>
             </label>
         </div>
+        <p class="mb-4">Before you decide, read our <a class="nav-link" href="{{ url_for('privacy') }}" target="_blank" rel="noopener">privacy notice</a> (opens in a new tab). It explains what we keep about {{ learner.name }}, who sees it, and how you can download or delete it.</p>
         <div class="flex flex-col sm:flex-row gap-3">
             <button type="submit" name="decision" value="approve" class="btn-primary flex-1 py-3">Approve account</button>
             <button type="submit" name="decision" value="decline" class="btn-secondary flex-1 py-3">Don't approve</button>

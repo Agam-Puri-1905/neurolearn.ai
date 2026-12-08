@@ -16,6 +16,7 @@ from accounts import bp as accounts_bp, learner_required, guardian_required, own
 from reports import bp as reports_bp
 from library import bp as library_bp, lesson_for_student, open_topic
 from pilot_stats import bp as pilot_stats_bp
+from my_data import bp as my_data_bp
 from security import init_security
 from utils import ocr
 from utils.ai_processor import extract_text_from_pdf, generate_syllabus, process_chapter, call_llm, model_setting
@@ -46,6 +47,7 @@ if os.getenv("TRUST_PROXY") == "1":
     app.wsgi_app = ProxyFix(app.wsgi_app, x_for=1, x_proto=1)
 Session(app)
 init_security(app)
+BACKUP_KEEP_DAYS = 14   # tools/backup_db.py keeps 14 daily copies by default
 SCANNED_PDF_WORDS = 20   # a PDF with fewer readable words than this is treated as scanned pictures
 
 
@@ -58,6 +60,7 @@ app.register_blueprint(accounts_bp)
 app.register_blueprint(reports_bp)
 app.register_blueprint(library_bp)
 app.register_blueprint(pilot_stats_bp)
+app.register_blueprint(my_data_bp)
 
 def _save_topic_progress():
     """Persist current session topic progress to user_topics table."""
@@ -204,6 +207,11 @@ def delete_topic(topic_id):
 @app.route("/")
 def index():
     return render_template("index.html")
+
+
+@app.route("/privacy")
+def privacy():
+    return render_template("privacy.html", mood_days=EMOTION_LOG_DAYS, backup_days=BACKUP_KEEP_DAYS)
 
 @app.route("/upload", methods=["POST"])
 @learner_required

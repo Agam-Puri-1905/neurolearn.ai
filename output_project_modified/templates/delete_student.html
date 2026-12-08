@@ -1,0 +1,24 @@
+{% extends "base.html" %}
+{% block title %}Delete {{ learner.name }} | NeuroLearn{% endblock %}
+{% block content %}
+<div class="max-w-xl mx-auto pt-8 pb-16">
+    <h1 class="text-2xl md:text-3xl font-bold font-heading mb-4">Delete {{ learner.name }}?</h1>
+    <section class="glass p-6">
+        <p class="mb-3">This permanently deletes {{ learner.name }}'s learning profile, topics, lessons, quiz results,
+            webcam mood readings and shared reports{% if learner.user_id %}, and {{ learner.name }}'s own login{% endif %}.
+            It can't be undone.</p>
+        <p class="mb-6">Want a copy first? <a class="nav-link" href="{{ url_for('my_data.student_data', learner_id=learner.id) }}">Download {{ learner.name }}'s data</a>.</p>
+        <form method="POST">
+            {{ csrf_field() }}
+            <label for="confirm_name" class="field-label">Type <strong>{{ learner.name }}</strong> to confirm</label>
+            <input id="confirm_name" name="confirm_name" class="field-input mb-2" autocomplete="off" required
+                   {% if error %}aria-invalid="true" aria-describedby="delete-error"{% endif %}>
+            {% if error %}<p id="delete-error" class="text-error mb-2" role="alert">{{ error }}</p>{% endif %}
+            <div class="flex flex-wrap gap-3 mt-4">
+                <button type="submit" class="btn-danger px-6 py-3">Delete for good</button>
+                <a href="{{ url_for('accounts.students') }}" class="btn-secondary px-6 py-3">Keep {{ learner.name }}</a>
+            </div>
+        </form>
+    </section>
+</div>
+{% endblock %}

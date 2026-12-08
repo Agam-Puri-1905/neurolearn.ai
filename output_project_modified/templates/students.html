@@ -43,6 +43,8 @@
                 <a href="{{ url_for('parent_form', learner_id=learner.id) }}" class="btn-secondary py-2 px-5">
                     {{ "Edit" if learner.profile_json != "{}" else "Fill in" }} learning profile
                 </a>
+                <a href="{{ url_for('my_data.student_data', learner_id=learner.id) }}" class="btn-secondary py-2 px-5">Download data</a>
+                <a href="{{ url_for('my_data.delete_student', learner_id=learner.id) }}" class="btn-secondary py-2 px-5">Delete student</a>
             </div>
         </li>
         {% endfor %}
