@@ -21,7 +21,7 @@ from security import init_security
 from utils import ocr
 from utils.ai_processor import extract_text_from_pdf, generate_syllabus, process_chapter, call_llm, model_setting
 from utils.tts_engine import generate_chapter_audio_stream, get_voice_for_language
-from utils.lesson_checks import LessonInvalid, clean_quiz, grade_quiz, xp_for_score
+from utils.lesson_checks import LessonInvalid, clean_quiz, grade_quiz, true_false_from_quiz, xp_for_score
 from utils.story_generator import generate_manga_story, generate_manga_image, generate_simplified_content
 
 load_dotenv()
@@ -753,7 +753,34 @@ def game(chapter_id):
         chapter["xp_reward"] = 250
     
     
-    return render_template("game.html", chapter=chapter)
+    return render_template("game.html", chapter=chapter, arcade=arcade_game_data(chapter),
+                           calm_default=not quiz_is_timed(session.get("learning_profile")))
+
+
+ARCADE_MAX_ROUNDS = 8
+ARCADE_MAX_PAIRS = 6
+
+
+def arcade_game_data(chapter):
+    """Material for Answer Slice, Sort Catcher and Memory Pairs, taken from the chapter's own checked quiz and game."""
+    quiz = clean_quiz(chapter.get("quiz_questions"))
+    items = chapter.get("game_items") or []
+    if chapter.get("game_type") == "true_false_blitz" and items:
+        facts = [{"statement": i["statement"], "answer": i["answer"], "explanation": i.get("explanation", "")}
+                 for i in items if isinstance(i, dict) and i.get("statement") and isinstance(i.get("answer"), bool)]
+    else:
+        facts = true_false_from_quiz(quiz)
+    if chapter.get("game_type") == "concept_connect" and items:
+        pairs = [{"a": i["left"], "b": i["right"]} for i in items if isinstance(i, dict) and i.get("left") and i.get("right")]
+    else:
+        pairs = [{"a": q["question"], "b": q["options"][q["correct"]]} for q in quiz]
+    return {
+        "slice": [{"question": q["question"], "options": q["options"][:4],
+                   "correct": q["correct"], "explanation": q["explanation"]}
+                  for q in quiz if q["correct"] < 4][:ARCADE_MAX_ROUNDS],
+        "catcher": facts[:ARCADE_MAX_ROUNDS],
+        "pairs": pairs[:ARCADE_MAX_PAIRS],
+    }
 
 @app.route("/api/game-data/<int:chapter_id>")
 @learner_required

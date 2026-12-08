@@ -480,7 +480,7 @@ select option {
 .choice-card:hover { border-color: var(--primary); }
 .peer:checked + .choice-card { border-color: var(--primary); background: var(--primary-soft); }
 .peer:checked + .choice-card::after {
-    content: "¹3";            /* tick, so the choice isn't shown by colour alone */
+    content: "\2713";            /* tick, so the choice isn't shown by colour alone */
     margin-left: auto;
     font-weight: 700;
     color: var(--primary);
@@ -1106,3 +1106,115 @@ select option {
 .status-ok { color: var(--success-text); font-weight: 600; }
 .status-wait { color: var(--text-secondary); font-weight: 600; }
 .status-no { color: var(--error-text); font-weight: 600; }
+
+/* ── Arcade practice games (static/js/arcade_games.js) ──
+   Pieces move with transform only, so cheap phones stay smooth. .is-still is the no-movement version. */
+.game-arena {
+    position: relative;
+    height: clamp(300px, 52vh, 440px);
+    overflow: hidden;
+    background: var(--surface-2);
+    border: 1px solid var(--border);
+    border-radius: 16px;
+    touch-action: none;
+}
+.game-arena.is-still { height: auto; overflow: visible; padding: 16px; display: grid; gap: 12px; touch-action: auto; }
+
+.slice-bubble {
+    position: absolute;
+    left: 0;
+    top: 0;
+    min-height: 56px;
+    padding: 8px 14px 8px 8px;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    text-align: left;
+    background: var(--surface);
+    color: var(--ink);
+    border: 2px solid var(--primary);
+    border-radius: 999px;
+    font-weight: 600;
+    cursor: pointer;
+    will-change: transform;
+    transition: opacity 200ms ease-out, background-color 150ms ease-out;
+}
+.slice-key {
+    flex: none;
+    width: 32px;
+    height: 32px;
+    border-radius: 999px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    background: var(--primary);
+    color: var(--on-primary);
+}
+.slice-bubble:focus-visible { outline: 3px solid var(--ink); outline-offset: 2px; }
+.slice-bubble.is-correct { background: var(--success-soft); border-color: var(--success); }
+.slice-bubble.is-wrong { border-color: var(--error); text-decoration: line-through; opacity: 0.6; }
+.slice-bubble.is-popped { opacity: 0.35; }
+.is-still .slice-bubble { position: static; width: auto !important; transform: none !important; }
+
+.catch-card {
+    position: absolute;
+    left: 0;
+    top: 0;
+    width: 56%;
+    padding: 14px 16px;
+    background: var(--surface);
+    color: var(--ink);
+    border: 2px solid var(--primary);
+    border-radius: 14px;
+    font-weight: 600;
+    cursor: grab;
+    will-change: transform;
+}
+.catch-basket {
+    position: absolute;
+    bottom: 12px;
+    width: 44%;
+    min-height: 64px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    background: var(--surface);
+    color: var(--ink);
+    border: 2px dashed var(--ink-3);
+    border-radius: 14px;
+    font-family: var(--font-heading);
+    font-weight: 700;
+    font-size: 1.1rem;
+    cursor: pointer;
+}
+.catch-left { left: 3%; }
+.catch-right { right: 3%; }
+.catch-basket.is-chosen { border-style: solid; border-color: var(--primary); background: var(--primary-soft); }
+.catch-basket.is-correct { border-style: solid; border-color: var(--success); background: var(--success-soft); }
+.catch-basket.is-wrong { border-style: solid; border-color: var(--error); background: var(--error-soft); }
+.is-still.catch-arena { grid-template-columns: 1fr 1fr; }
+.is-still .catch-card { position: static; grid-column: 1 / -1; width: auto; transform: none !important; cursor: default; }
+.is-still .catch-basket { position: static; width: auto; }
+
+.memory-card {
+    min-height: 104px;
+    padding: 12px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 4px;
+    text-align: center;
+    background: var(--primary);
+    color: var(--on-primary);
+    border: 2px solid var(--primary);
+    border-radius: 14px;
+    font-weight: 600;
+    font-size: 1.5rem;
+    cursor: pointer;
+    transition: background-color 150ms ease-out;
+}
+.memory-card.is-up { background: var(--surface); color: var(--ink); font-size: 0.95rem; }
+.memory-card.is-correct { background: var(--success-soft); border-color: var(--success); }
+.memory-kind { font-size: 0.8rem; color: var(--ink-2); text-transform: uppercase; letter-spacing: 0.04em; }
+.reduce-motion .slice-bubble, .reduce-motion .memory-card { transition: none; }

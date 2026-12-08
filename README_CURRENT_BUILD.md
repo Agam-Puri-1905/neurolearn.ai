@@ -148,11 +148,26 @@ Stage 2 (this update):
 - **Debug messages removed.** About 70 leftover messages were removed or replaced with short warnings. Several were writing student content into the server log: uploaded text, quiz questions and topic titles.
 - **Browser tests with Playwright** for every game type, at phone size and with the keyboard.
 
+Stage 3:
+- **Download and delete data.**
+  - Teachers and parents can download a student's data or delete the student. They must type the student's name to confirm.
+  - Everyone has a "My account" page to download their own data or delete their account. They must type DELETE and enter their password.
+  - Teachers and parents must delete their students before deleting their own account.
+- **Privacy notice** at `/privacy`. It is a plain-language draft for legal review, with a short version for students. It is linked from every page footer, sign-up and the parent-approval page.
+- **Breach response plan**: [docs/BREACH_RESPONSE_PLAN.md](docs/BREACH_RESPONSE_PLAN.md).
+- **Three new practice games**, made from each chapter's own checked quiz:
+  - **Answer Slice:** answer bubbles float up; slice, tap or press 1 to 4 for the right one.
+  - **Sort Catcher:** steer a falling fact into the True or False basket.
+  - **Memory Pairs:** match ideas with answers.
+- **Two game speeds.** Calm is the default for students with any learning need: slow movement, no points taken away, and the game waits for "Next". Arcade is faster, takes points for misses, and moves on by itself.
+  - Every game has a Pause button and works by keyboard or touch.
+  - With "Less movement" turned on, nothing moves.
+  - Sound is off unless switched on.
+- **Fixed:** the tick on chosen option cards showed as "¹3" on every page.
+
 ## 7. Known gaps (not yet built)
 
-These need the owner's decision first, because they touch user data or need legal wording:
-- deleting an account and its data;
-- downloading a student's data;
-- a published privacy notice and terms page;
-- a written plan for responding to a data breach;
-- a lawyer's review of [docs/PRIVACY_NOTES_FOR_LAWYER.md](docs/PRIVACY_NOTES_FOR_LAWYER.md).
+- A lawyer's review of the privacy notice, [docs/PRIVACY_NOTES_FOR_LAWYER.md](docs/PRIVACY_NOTES_FOR_LAWYER.md) and the breach plan.
+- A contact email for privacy questions (`SUPPORT_EMAIL` in `.env`). Until it is set, the privacy notice says to ask the teacher.
+- Names and phone numbers in the breach plan's "Who does what" table.
+- On phones, the top bar takes a lot of space during games.

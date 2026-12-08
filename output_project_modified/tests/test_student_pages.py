@@ -87,3 +87,13 @@ def test_profile_form_no_longer_claims_nothing_is_stored(client, outbox):
     page = client.get(f"/parent-form?learner_id={kabir['id']}").get_data(as_text=True)
     assert "No data is stored" not in page and "saved to Kabir's account" in page
     assert not HARD_CODED_COLOUR.search(page)
+
+
+def test_tick_marks_are_real_ticks_not_garbled_text():
+    # Regression: the tick was saved as "\u00b93" (shown as "¹3") on every chosen option card.
+    from pathlib import Path
+    root = Path(__file__).resolve().parent.parent
+    for path in [root / "static/css/styles.css", *root.glob("templates/*.html")]:
+        assert "\u00b93" not in path.read_text(encoding="utf-8"), path.name
+    tick = chr(92) + "2713"                              # the CSS code for a tick
+    assert f'content: "{tick}"' in (root / "static/css/styles.css").read_text(encoding="utf-8")

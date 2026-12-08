@@ -56,9 +56,13 @@ These points are based on public summaries of the DPDP Act and Rules. Please che
 6. What wording do we need for the privacy notice, the consent screen, and the terms of use?
 7. What should our data-breach response plan include (who to tell, and how quickly)?
 
-## 5. Gaps we already know about (to fix before a real pilot)
+## 5. What has been built since the first draft (8 December 2026)
 
-- There is no button to delete an account and its data, and no way to download the data.
-- There is no published privacy notice or terms page yet.
-- There is no written breach response plan.
-- Database backups contain all of the above data. They must be kept protected.
+- Download and delete:
+  - "My account" lets anyone download or delete their own data.
+  - Teachers and parents can do the same for each student.
+  - Deleting removes the data from the live database at once. Backup copies are replaced within 14 days.
+- A draft privacy notice at `/privacy`, linked from sign-up and the parent-approval page.
+- A draft breach response plan in `docs/BREACH_RESPONSE_PLAN.md`.
+
+Still open: a contact email for privacy questions (`SUPPORT_EMAIL`), and the lawyer's review of all three.

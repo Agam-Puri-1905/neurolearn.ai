@@ -33,6 +33,23 @@ NeuroLearn turns a chapter into short, calm lessons with a game and a quiz. It a
 4. Read the lesson aloud with the "Listen" button, and let the class answer the quiz together.
 5. Leave the webcam off. It is designed for one student in front of one screen.
 
+**Practice games**
+
+- After each lesson, students choose a game:
+  - the chapter's own game;
+  - **Answer Slice:** tap or swipe the floating answer, or press keys 1 to 4;
+  - **Sort Catcher:** steer a fact into the True or False basket;
+  - **Memory Pairs:** match ideas and answers.
+- **Speed:** "Calm" is chosen for students with any learning need. It is slow, takes no points away, and waits for "Next". "Arcade" is faster.
+- Every game has a Pause button. With "Less movement" on in Reading settings, nothing moves.
+- On a classroom screen, Memory Pairs and Sort Catcher work well with the class calling out answers.
+
+**Your data**
+
+- From "My students" you can download a student's data or delete the student. You type the name to confirm, and deleting can't be undone.
+- "My account" has the same for your own account.
+- The privacy notice is linked at the bottom of every page.
+
 **Study Battle**
 
 - This is a short, friendly quiz against a computer player called NeuroBot.

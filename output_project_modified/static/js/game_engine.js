@@ -16,6 +16,25 @@ function el(tag, attrs = {}, ...children) {
     return node;
 }
 
+// Shared by every game on the page (arcade_games.js too).
+function gameSay(text, good) {
+    const box = $('game-feedback');
+    box.textContent = text || '';
+    box.hidden = !text;
+    box.classList.toggle('bg-success-soft', good === true);
+    box.classList.toggle('bg-error-soft', good === false);
+    box.classList.toggle('bg-info-soft', good !== true && good !== false);
+}
+
+function gameFinish(message) {
+    $('game-board').hidden = true;
+    gameSay('');
+    $('overlay-msg').textContent = message;
+    $('game-overlay').hidden = false;
+    $('overlay-title').focus();
+    if (typeof celebrate === 'function') celebrate({ particleCount: 120, spread: 70, origin: { y: 0.6 } });
+}
+
 function shuffled(list) {
     const copy = [...list];
     for (let i = copy.length - 1; i > 0; i--) {
@@ -30,7 +49,6 @@ class PracticeGame {
         this.board = board;
         this.type = type;
         this.items = Array.isArray(items) ? items : [];
-        this.feedback = $('game-feedback');
         const games = {
             true_false_blitz: () => this.trueFalse(),
             concept_connect: () => this.matching(this.items.map(it => ({ left: it.left, right: it.right }))),
@@ -45,22 +63,11 @@ class PracticeGame {
         games[type]();
     }
 
-    say(text, good) {
-        this.feedback.textContent = text;
-        this.feedback.hidden = !text;
-        this.feedback.classList.toggle('bg-success-soft', good === true);
-        this.feedback.classList.toggle('bg-error-soft', good === false);
-        this.feedback.classList.toggle('bg-info-soft', good === undefined);
-    }
+    say(text, good) { gameSay(text, good); }
 
-    finish() {
-        this.board.hidden = true;
-        this.say('');
-        const done = $('game-overlay');
-        done.hidden = false;
-        $('overlay-title').focus();
-        if (typeof celebrate === 'function') celebrate({ particleCount: 120, spread: 70, origin: { y: 0.6 } });
-    }
+    finish() { gameFinish('You finished the practice game. Next, a short quiz.'); }
+
+    stop() {}
 
     checkButton(label, onClick) {
         return el('button', { type: 'button', class: 'btn-primary px-8 py-3 mt-6', text: label, onclick: onClick });
@@ -190,7 +197,3 @@ class PracticeGame {
         this.board.append(question, group);
     }
 }
-
-document.addEventListener('DOMContentLoaded', () => {
-    window.practiceGame = new PracticeGame($('game-board'), window.gameType, window.gameData);
-});
