@@ -22,9 +22,10 @@
 
         <div class="field">
             <label class="field-label" for="username">Username</label>
-            <input class="field-input" type="text" id="username" name="username" required minlength="3" maxlength="30"
-                   value="{{ form.get('username', '') }}" autocomplete="username" aria-describedby="username-hint">
-            <p class="field-hint" id="username-hint">3 to 30 letters, numbers, dots, dashes or underscores.</p>
+            <input class="field-input" type="text" id="username" name="username" required minlength="3"
+                   value="{{ form.get('username', '') }}" autocomplete="username" aria-describedby="username-hint username-email-warning">
+            <p class="field-hint" id="username-hint">A short name you'll use to sign in, like riya_7. Not your email.</p>
+            <p class="field-hint text-error" id="username-email-warning" role="status" hidden>That's an email address. Put it in the Email box below, and choose a short username here.</p>
         </div>
 
         <div class="field">
@@ -94,4 +95,16 @@
     updateParentField();
 </script>
 {% endif %}
+<script>
+    // Say straight away if an email address is typed as the username.
+    (function () {
+        const box = document.getElementById('username');
+        const warning = document.getElementById('username-email-warning');
+        box.addEventListener('input', () => {
+            const looksLikeEmail = box.value.includes('@');
+            warning.hidden = !looksLikeEmail;
+            box.setAttribute('aria-invalid', String(looksLikeEmail));
+        });
+    })();
+</script>
 {% endblock %}

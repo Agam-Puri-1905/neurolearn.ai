@@ -265,7 +265,7 @@ def signup():
     if request.method == "GET":
         return render_template("signup.html", role=role, errors=[], form={})
 
-    form = request.form
+    form = request.form.to_dict()
     wait = signups_per_ip.blocked(request.remote_addr)
     if wait:
         return render_template("signup.html", role=role, errors=[wait_message(wait)], form=form), 429
@@ -278,7 +278,19 @@ def signup():
     dob, dob_error = parse_dob(form.get("date_of_birth"))
 
     errors = []
-    if not re.fullmatch(r"[A-Za-z0-9_.-]{3,30}", username):
+    if "@" in username:
+        # People often type their email here. Move it to the Email box and suggest a username from it.
+        suggestion = re.sub(r"[^A-Za-z0-9_.-]", "", username.split("@")[0])[:30]
+        if not email:
+            form["email"] = username.lower()
+        if len(suggestion) >= 3:
+            form["username"] = suggestion
+        errors.append("Your username can't be an email address. Your email goes in the Email box. "
+                      + ("We've suggested a username for you; change it if you like." if len(suggestion) >= 3
+                         else "Choose a short username, for example riya_7."))
+    elif " " in username:
+        errors.append("Usernames can't have spaces. Use a dot or underscore instead, for example riya_sharma.")
+    elif not re.fullmatch(r"[A-Za-z0-9_.-]{3,30}", username):
         errors.append("Username must be 3 to 30 letters, numbers, dots, dashes or underscores.")
     if not valid_email(email):
         errors.append("Please enter a valid email address.")

@@ -1,3 +1,4 @@
+import html
 """Sign-up, parent consent, teacher/parent section and PIN-locked student mode."""
 from datetime import date
 
@@ -410,3 +411,24 @@ def test_setting_pin_without_a_student_returns_to_list(client, outbox):
 def test_unlock_page_when_not_in_student_mode(client, outbox):
     signup(client, role="parent", age=40, username="asha", email="asha@example.com")
     assert client.get("/unlock").headers["Location"].endswith("/students")
+
+
+def test_email_typed_as_username_is_explained_and_moved(client, outbox):
+    # Regression: an email in the Username box only said "letters, numbers, dots..." and people were stuck.
+    from helpers import dob_for_age
+    reply = client.post("/signup", data={"role": "student", "username": "Riya.Sharma99@example.com", "email": "",
+                                         "date_of_birth": dob_for_age(20), "password": "longpassword"})
+    page = html.unescape(reply.get_data(as_text=True))
+    assert reply.status_code == 400 and "can't be an email address" in page
+    assert 'value="Riya.Sharma99"' in page                   # a username is suggested
+    assert 'value="riya.sharma99@example.com"' in page       # the email moved to the Email box
+
+
+def test_spaces_in_username_get_their_own_message(client, outbox):
+    page = html.unescape(client.post("/signup", data={"username": "riya sharma"}).get_data(as_text=True))
+    assert "can't have spaces" in page
+
+
+def test_signup_page_warns_about_email_in_username_box(client):
+    page = client.get("/signup").get_data(as_text=True)
+    assert "Not your email" in page and 'id="username-email-warning"' in page
