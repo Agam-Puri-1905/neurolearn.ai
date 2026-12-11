@@ -21,6 +21,16 @@
         </div>
     </section>
 
+    {% set done_count = progress.values()|selectattr('completed')|list|length %}
+    <div class="flex items-center gap-3 mb-6" id="neo-hello">
+        {% with owl_id="", owl_class="owl-sm" %}{% include "_owl.html" %}{% endwith %}
+        <p class="owl-bubble">
+            {% if done_count == 0 %}Let's start with chapter 1. I'll be with you all the way!
+            {% elif done_count >= syllabus.chapters|length %}You finished every chapter. Amazing work!
+            {% else %}Great going! {{ done_count }} done. Ready for the next one?{% endif %}
+        </p>
+    </div>
+
     <p id="chapter-message" class="hidden mb-6 rounded-xl px-4 py-3 bg-error-soft text-error" role="alert"></p>
 
     <ol class="grid md:grid-cols-2 gap-5 pb-16">

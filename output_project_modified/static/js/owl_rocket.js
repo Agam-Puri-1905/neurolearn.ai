@@ -175,8 +175,8 @@ class OwlRocket extends ArcadeGame {
     startScreen() {
         this.phase = 'ready';
         this.question.textContent = this.still
-            ? 'Help the owl reach space. Pick the right answer to climb higher.'
-            : 'Help the owl reach space! Steer to catch stars, then fly into the right answer.';
+            ? 'Help Neo reach space. Pick the right answer to climb higher.'
+            : 'Help Neo reach space! Steer to catch stars, then fly into the right answer.';
         this.startBtn = el('button', { type: 'button', class: 'btn-primary rocket-start px-8 py-4 text-lg', text: 'Launch' });
         this.startBtn.addEventListener('click', () => {
             this.startBtn.remove();
@@ -410,7 +410,7 @@ class OwlRocket extends ArcadeGame {
         this.phase = 'over';
         playSound('win');
         const stars = this.still ? '' : ` and caught ${this.stars} ${this.stars === 1 ? 'star' : 'stars'}`;
-        gameFinish(`The owl made it! You scored ${this.score} points${stars}.`);
+        gameFinish(`Neo made it! You scored ${this.score} points${stars}.`);
         this.stop();
     }
 

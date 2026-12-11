@@ -221,7 +221,7 @@ def test_owl_rocket_from_launch_to_space(browser_page):
         page.keyboard.press(answer_key(page))
         page.wait_for_function("document.querySelector('#game-feedback').textContent.startsWith('Right!')")
     page.wait_for_selector("#game-overlay:not([hidden])")
-    assert "The owl made it" in page.inner_text("#overlay-msg")
+    assert "Neo made it" in page.inner_text("#overlay-msg")
     assert page.locator(".rocket-stage canvas").count() == 0                 # the engine is shut down
     assert fits_phone(page) and not errors
     page.get_by_role("button", name="Play another game").click()

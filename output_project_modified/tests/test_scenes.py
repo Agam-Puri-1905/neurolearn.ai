@@ -228,6 +228,14 @@ def test_scene_page_loads_and_chapters_open_it(lesson):
     assert "Watch as a picture lesson" in client.get("/learn/1").get_data(as_text=True)
 
 
+def test_neo_greets_the_student_on_the_main_pages(lesson):
+    client, _, _ = lesson
+    assert "I'm Neo" in client.get("/scenes/1").get_data(as_text=True)
+    assert "Hi, I'm Neo!" in client.get("/dashboard").get_data(as_text=True)
+    chapters = client.get("/chapters").get_data(as_text=True)
+    assert 'id="neo-hello"' in chapters and "start with chapter 1" in chapters
+
+
 def test_scenes_are_made_once_and_saved(lesson):
     client, made, _ = lesson
     first = client.post("/api/scenes/1").get_json()

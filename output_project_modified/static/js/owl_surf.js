@@ -164,7 +164,7 @@ class OwlSurf extends OwlRocket {
     startScreen() {
         this.phase = 'ready';
         this.question.textContent = this.still
-            ? 'Help the owl surf from sunrise to night. Pick the right answer to move the day on.'
+            ? 'Help Neo surf from sunrise to night. Pick the right answer to move the day on.'
             : 'Surf from sunrise to night! Tap to jump for fish, then leap onto the right answer.';
         this.startBtn = el('button', { type: 'button', class: 'btn-primary rocket-start px-8 py-4 text-lg', text: 'Surf!' });
         this.startBtn.addEventListener('click', () => {
@@ -338,7 +338,7 @@ class OwlSurf extends OwlRocket {
         this.phase = 'over';
         playSound('win');
         const fish = this.still ? '' : ` and caught ${this.stars} fish`;
-        gameFinish(`The owl surfed all day! You scored ${this.score} points${fish}.`);
+        gameFinish(`Neo surfed all day! You scored ${this.score} points${fish}.`);
         this.stop();
     }
 
