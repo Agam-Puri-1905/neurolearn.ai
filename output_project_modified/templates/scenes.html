@@ -1,0 +1,123 @@
+{% extends "base.html" %}
+{% block title %}{{ title }}: picture lesson | NeuroLearn{% endblock %}
+{% block content %}
+<div class="scenes-page mx-auto max-w-3xl py-4" data-chapter-id="{{ chapter_id }}" data-experience="{{ experience }}"
+     data-game-url="{{ url_for('game', chapter_id=chapter_id) }}" data-lesson-url="{{ url_for('learn', chapter_id=chapter_id) }}"
+     data-picture-base="{{ url_for('static', filename='vendor/fluent-emoji/') }}">
+    <div class="flex flex-wrap items-center justify-between gap-3 mb-3">
+        <h1 class="text-xl md:text-2xl font-bold font-heading leading-snug">{{ title }}</h1>
+        <a class="btn-secondary px-3 py-2 whitespace-nowrap" href="{{ url_for('learn', chapter_id=chapter_id) }}">Full lesson text</a>
+    </div>
+
+    <div id="scene-progress" class="scene-progress" aria-hidden="true"></div>
+    <p id="scene-count" class="text-ink-2 mb-3" aria-live="polite"></p>
+
+    <section id="scene-stage" class="scene-stage" aria-labelledby="scene-heading">
+        <div id="scene-loading" class="scene-center" role="status">
+            <img src="{{ url_for('static', filename='vendor/fluent-emoji/owl.svg') }}" alt="" class="scene-owl">
+            <p class="text-lg font-semibold">Getting your picture lesson ready…</p>
+            <p class="text-ink-2">The first time takes about 20 seconds.</p>
+        </div>
+
+        <div id="scene-error" class="scene-center" hidden>
+            <p id="scene-error-text" class="text-lg font-semibold" role="alert"></p>
+            <div class="flex flex-wrap gap-3 justify-center">
+                <button type="button" id="scene-retry" class="btn-primary px-5 py-3">Try again</button>
+                <a class="btn-secondary px-5 py-3" href="{{ url_for('learn', chapter_id=chapter_id) }}">Read the full lesson</a>
+            </div>
+        </div>
+
+        <div id="scene-start" class="scene-center" hidden>
+            <img src="{{ url_for('static', filename='vendor/fluent-emoji/owl.svg') }}" alt="" class="scene-owl">
+            <p class="text-lg font-semibold">Your lesson is ready: <span id="scene-total"></span> short scenes with quick questions.</p>
+            <button type="button" id="scene-begin" class="btn-primary px-8 py-4 text-lg">Start the lesson</button>
+        </div>
+
+        <div id="scene-view" hidden>
+            <div id="scene-pictures" class="scene-pictures"></div>
+            <h2 id="scene-heading" class="scene-heading font-heading" tabindex="-1"></h2>
+            <p id="scene-caption" class="scene-caption"></p>
+            <p id="scene-voice-note" class="text-ink-2" role="status" hidden></p>
+        </div>
+
+        <div id="scene-check" hidden>
+            <div class="flex items-center gap-3 mb-3">
+                <img src="{{ url_for('static', filename='vendor/fluent-emoji/owl.svg') }}" alt="" class="scene-owl-small" id="check-owl">
+                <h2 id="check-question" class="scene-heading font-heading" tabindex="-1"></h2>
+            </div>
+            <div id="check-options" class="grid gap-3" role="group" aria-labelledby="check-question"></div>
+            <div id="check-feedback" class="scene-feedback" role="status" aria-live="polite" hidden></div>
+        </div>
+
+        <div id="scene-done" class="scene-center" hidden>
+            <img src="{{ url_for('static', filename='vendor/fluent-emoji/trophy.svg') }}" alt="" class="scene-owl">
+            <h2 class="scene-heading font-heading" tabindex="-1" id="done-heading">You finished the lesson!</h2>
+            <p id="done-score" class="text-lg"></p>
+            <div class="flex flex-wrap gap-3 justify-center">
+                <a class="btn-primary px-6 py-3 text-lg" href="{{ url_for('game', chapter_id=chapter_id) }}">Play a game</a>
+                <button type="button" id="scene-again" class="btn-secondary px-5 py-3">Watch again</button>
+            </div>
+        </div>
+    </section>
+
+    <div id="scene-controls" class="scene-controls" hidden>
+        <button type="button" id="scene-back" class="btn-secondary scene-ctl">Back</button>
+        <button type="button" id="scene-play" class="btn-primary scene-ctl scene-play" aria-pressed="false">Pause</button>
+        <button type="button" id="scene-next" class="btn-secondary scene-ctl">Next</button>
+    </div>
+    <audio id="scene-audio" preload="auto"></audio>
+</div>
+
+<style>
+.scenes-page [hidden] { display: none !important; }
+.scene-progress { display: flex; gap: 6px; margin-bottom: 0.5rem; }
+.scene-progress span { flex: 1; height: 8px; border-radius: 999px; background: var(--surface-2); border: 1px solid var(--border); }
+.scene-progress span.done { background: var(--primary); }
+.scene-progress span.now { background: var(--primary-soft); border-color: var(--primary); }
+.scene-stage { position: relative; min-height: 26rem; padding: 1.5rem; border-radius: 1.25rem; border: 1px solid var(--border);
+    background: var(--surface); overflow: hidden; }
+.scene-stage[data-tint="0"] { background: var(--primary-soft); }
+.scene-stage[data-tint="1"] { background: var(--reward-soft); }
+.scene-stage[data-tint="2"] { background: var(--success-soft); }
+.scene-stage[data-tint="3"] { background: var(--surface-2); }
+.scene-center { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1rem;
+    min-height: 23rem; text-align: center; }
+.scene-owl { width: 112px; height: 112px; }
+.scene-owl-small { width: 56px; height: 56px; flex: none; }
+.scene-pictures { display: flex; justify-content: center; align-items: flex-end; gap: 1rem; min-height: 9.5rem; margin-bottom: 1rem; }
+.scene-pictures img { width: clamp(84px, 24vw, 150px); height: auto; }
+.scene-pictures img:only-child { width: clamp(120px, 34vw, 190px); }
+.scene-heading { font-size: 1.5rem; font-weight: 700; line-height: 1.3; margin-bottom: 0.75rem; outline: none; }
+.scene-caption { font-size: 1.2rem; line-height: 1.7; }
+.scene-caption .w { border-radius: 4px; padding: 0 1px; }
+.scene-caption .w.said { color: var(--ink); }
+.scene-caption .w.ahead { color: var(--ink-2); }
+.scene-caption .w.now { background: var(--reward-soft); color: var(--ink); box-shadow: 0 0 0 2px var(--reward); }
+.scene-option { text-align: left; padding: 0.9rem 1rem; min-height: 52px; border-radius: 0.9rem; border: 2px solid var(--border);
+    background: var(--surface); font-size: 1.1rem; font-weight: 600; color: var(--ink); }
+.scene-option:hover:not([disabled]) { border-color: var(--primary); }
+.scene-option.right { border-color: var(--success); background: var(--success-soft); }
+.scene-option.wrong { border-color: var(--error); background: var(--error-soft); }
+.scene-feedback { margin-top: 1rem; padding: 1rem; border-radius: 0.9rem; background: var(--surface); border: 1px solid var(--border); }
+.scene-controls { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr) minmax(0, 1fr); gap: 0.75rem; margin-top: 1rem; }
+.scene-ctl { min-height: 52px; min-width: 0; padding: 0 0.5rem; font-size: 1.05rem; }
+
+/* Motion follows the experience setting. Only transform and opacity are animated. */
+.scenes-page[data-experience="lively"] .enter { animation: scene-pop 420ms cubic-bezier(.2,.9,.3,1.25) both; }
+.scenes-page[data-experience="balanced"] .enter { animation: scene-rise 260ms ease-out both; }
+.scenes-page[data-experience="lively"] .enter:nth-child(2) { animation-delay: 120ms; }
+.scenes-page[data-experience="lively"] .enter:nth-child(3) { animation-delay: 240ms; }
+.scenes-page[data-experience="lively"] .cheer { animation: scene-cheer 400ms ease-out; }
+@keyframes scene-pop { from { opacity: 0; transform: scale(0.6) translateY(12px); } to { opacity: 1; transform: none; } }
+@keyframes scene-rise { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: none; } }
+@keyframes scene-cheer { 40% { transform: scale(1.18) rotate(-6deg); } to { transform: none; } }
+@media (prefers-reduced-motion: reduce) { .scenes-page .enter, .scenes-page .cheer { animation: none !important; } }
+html.reduce-motion .scenes-page .enter, html.reduce-motion .scenes-page .cheer { animation: none !important; }
+@media (max-width: 480px) { .scene-stage { padding: 1rem; } .scene-caption { font-size: 1.1rem; } }
+</style>
+{% endblock %}
+{% block scripts %}
+<script src="https://cdn.jsdelivr.net/npm/canvas-confetti@1.6.0/dist/confetti.browser.min.js"></script>
+<script src="{{ url_for('static', filename='js/celebrate.js') }}"></script>
+<script src="{{ url_for('static', filename='js/scenes.js') }}"></script>
+{% endblock %}

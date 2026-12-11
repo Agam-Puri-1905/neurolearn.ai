@@ -243,6 +243,16 @@
                                         <p id="confidence-display" class="text-center text-ink-2 mt-1">Medium</p>
                 </div>
 
+                <fieldset class="pf-fieldset mb-8">
+                    <legend class="pf-legend"><i class="fas fa-sliders-h mr-2" aria-hidden="true"></i>What kind of experience suits {{ learner.name }}?</legend>
+                    <p class="text-ink-2 mb-3">You can change this at any time. If you leave it, we use Balanced when a need is ticked above, and Lively otherwise.</p>
+                    <div class="grid gap-3">
+                        <label class="pf-radio-card"><input type="radio" name="experience" value="lively"><span class="pf-radio-mark"></span><div><strong>🎉 Lively</strong><br><span class="text-ink-2">Lots of movement, sounds, celebrations and faster games.</span></div></label>
+                        <label class="pf-radio-card"><input type="radio" name="experience" value="balanced"><span class="pf-radio-mark"></span><div><strong>🙂 Balanced</strong><br><span class="text-ink-2">Gentle movement and sounds, games at an easy pace.</span></div></label>
+                        <label class="pf-radio-card"><input type="radio" name="experience" value="calm"><span class="pf-radio-mark"></span><div><strong>🌿 Calm</strong><br><span class="text-ink-2">Still pictures, no sound effects, no time pressure, moves on only when the student presses Next.</span></div></label>
+                    </div>
+                </fieldset>
+
                 <div class="mb-6">
                     <label for="parent_notes" class="pf-label mb-2 block">Additional notes for the AI tutor <span class="text-ink-2 font-normal">(optional, up to 200 letters)</span></label>
                     <textarea id="parent_notes" name="parent_notes" maxlength="200" rows="3" class="pf-input w-full" placeholder="e.g. Responds well to humor, needs extra time with new vocabulary…"></textarea>

@@ -71,6 +71,7 @@ Copy `.env.example` to `.env`. The most important settings:
 | `SMTP_*`, `MAIL_FROM` | Email for parent consent and reports. Any provider. Without it, links are printed in the terminal, which is for local testing only. |
 | `HTTPS=1`, `TRUST_PROXY=1` | Set these when the app is online behind https. |
 | `ADMIN_USERNAMES` | Who can open `/admin/pilot`. |
+| `LESSON_VOICE` | Narrator for picture lessons (default `af_heart`). Needs the free voice model: `python tools/get_voice_model.py` (about 350 MB, once). Without it, the free Edge Indian English voice is used. |
 | `EMOTION_LOG_DAYS` | Days to keep webcam mood readings (default 30). |
 | `DATABASE_PATH`, `BACKUP_DIR` | Where the data and its backups live. |
 
@@ -80,6 +81,8 @@ Copy `.env.example` to `.env`. The most important settings:
 cd output_project_modified
 python -m venv .venv && .venv\Scripts\activate
 pip install -r requirements-dev.txt
+python tools/get_voice_model.py                         # free lesson voice, once (about 350 MB)
+python tools/get_pictures.py                            # lesson pictures (already in the repo; re-run to refresh)
 python -m playwright install chromium-headless-shell     # browser for the game tests
 python -m pytest -q                                      # 411 tests
 python serve.py                                          # http://localhost:8000
@@ -164,6 +167,23 @@ Stage 3:
   - With "Less movement" turned on, nothing moves.
   - Sound is off unless switched on.
 - **Fixed:** the tick on chosen option cards showed as "¹3" on every page.
+
+Phase 7 (engagement), stage 1:
+- **Picture lessons** at `/scenes/<chapter>`, and the chapters page now opens them first. The full lesson text is one tap away.
+  - The AI rewrites each lesson as 6 to 8 short scenes of 40 to 110 words, starting with a hook a student in India would recognise.
+  - Each scene has 1 to 3 pictures from Microsoft's free Fluent Emoji set (MIT licence; 206 school-topic pictures in `static/vendor/fluent-emoji`).
+  - The narrator's words light up as they are spoken.
+  - A tap question comes after every second scene, with a spoken explanation.
+  - Scenes are made once per chapter and saved.
+- **New narrator voice:** the free, open-source Kokoro voice (`utils/voice.py`), run on our own server.
+  - Each clip is made once and kept in `audio_cache/`.
+  - All scenes are voiced in the background as soon as the lesson is ready.
+  - If Kokoro is missing or fails, the free Edge voice is used instead.
+- **Experience setting** on the learning-profile form: Lively, Balanced or Calm.
+  - If left blank: Balanced for a student with any listed need, Lively otherwise.
+  - It sets the scene tone, movement, sound effects and voice speed.
+  - It also sets the default game speed: Lively means Arcade; Balanced and Calm mean Calm.
+  - Calm scenes never move on by themselves.
 
 ## 7. Known gaps (not yet built)
 

@@ -15,3 +15,7 @@ tailwindcss.exe
 
 # Database copies made by tools/backup_db.py
 backups/
+
+# Generated narration and the free voice model (tools/get_voice_model.py)
+audio_cache/
+voice_model/

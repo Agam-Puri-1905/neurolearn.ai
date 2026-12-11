@@ -21,6 +21,8 @@ from security import init_security
 from utils import ocr
 from utils.ai_processor import extract_text_from_pdf, generate_syllabus, process_chapter, call_llm, model_setting
 from utils.tts_engine import generate_chapter_audio_stream, get_voice_for_language
+from utils.scenes import EXPERIENCES, experience_for, generate_scenes
+from utils.voice import speak
 from utils.lesson_checks import LessonInvalid, clean_quiz, grade_quiz, true_false_from_quiz, xp_for_score
 from utils.story_generator import generate_manga_story, generate_manga_image, generate_simplified_content
 
@@ -361,6 +363,8 @@ def parent_form():
             "confidence_level": confidence_level,
             "confidence_raw": confidence_raw,
             "parent_notes": data.get("parent_notes", "")[:200],
+            # Lively, balanced or calm; left out means "decide from the needs above" (utils/scenes.experience_for).
+            **({"experience": data["experience"]} if data.get("experience") in EXPERIENCES else {}),
             # The answers exactly as given, so the form opens filled in next time.
             "form_answers": _profile_form_answers(data),
         }
@@ -376,7 +380,8 @@ def parent_form():
 
 
 PROFILE_FORM_SINGLE = ("gender", "home_language", "adhd_diagnosis", "focus_type", "input_mode", "processing_speed",
-                       "session_length", "working_memory", "confidence_level", "parent_notes", "special_interest_other")
+                       "session_length", "working_memory", "confidence_level", "parent_notes", "special_interest_other",
+                       "experience")
 PROFILE_FORM_LISTS = ("needs", "special_interests")
 
 
@@ -683,6 +688,86 @@ def learn(chapter_id):
                            topic_id=session.get("active_topic_id", 0),
                            preferred_language=session.get("preferred_language", "en"))
 
+def _scene_speed(profile):
+    profile = profile or {}
+    if profile.get("slow_processing"):
+        return 0.85
+    return 0.92 if experience_for(profile) == "calm" else 1.0
+
+
+@app.route("/scenes/<int:chapter_id>")
+@learner_required
+def scenes_page(chapter_id):
+    """The lesson as short illustrated scenes, narrated, with a tap question after every two scenes."""
+    row = _chapter_row(get_db(), chapter_id)
+    if not row:
+        return redirect(url_for("chapters"))
+    chapter = json.loads(row["data_json"])
+    return render_template("scenes.html", chapter_id=chapter_id, title=chapter.get("title", "Lesson"),
+                           experience=experience_for(session.get("learning_profile")))
+
+
+@app.route("/api/scenes/<int:chapter_id>", methods=["POST"])
+@learner_required
+def api_scenes(chapter_id):
+    db = get_db()
+    row = _chapter_row(db, chapter_id)
+    if not row:
+        return jsonify({"error": "We couldn't find this lesson. Go back to your chapters and open it again."}), 404
+    chapter = json.loads(row["data_json"])
+    experience = experience_for(session.get("learning_profile"))
+    saved = chapter.get("scenes_data") if isinstance(chapter.get("scenes_data"), dict) else {}
+    if experience not in saved:
+        try:
+            saved[experience] = generate_scenes(chapter, experience)
+        except Exception as error:
+            app.logger.warning("scenes failed: %s", error if isinstance(error, LessonInvalid) else type(error).__name__)
+            return jsonify({"error": "The picture lesson isn't ready right now. You can read the full lesson instead."}), 502
+        chapter["scenes_data"] = saved
+        _save_chapter(db, chapter_id, chapter)
+    _prepare_voices(saved[experience]["scenes"], _scene_speed(session.get("learning_profile")))
+    return jsonify({"scenes": saved[experience]["scenes"], "experience": experience})
+
+
+def _prepare_voices(scenes, speed):
+    """Speak every scene in the background, in order, so the student rarely waits. Cached clips return at once."""
+    texts = [t for scene in scenes for t in (scene["say"], (scene.get("check") or {}).get("why")) if t]
+
+    def run():
+        for text in texts:
+            try:
+                speak(text, speed)
+            except Exception as error:
+                app.logger.warning("scene voice prepare failed: %s", type(error).__name__)
+                return
+    threading.Thread(target=run, daemon=True).start()
+
+
+@app.route("/api/scene-audio/<int:chapter_id>/<int:scene>")
+@learner_required
+def scene_audio(chapter_id, scene):
+    """The narrator's voice for one scene, or (?part=why) the explanation after its question."""
+    row = _chapter_row(get_db(), chapter_id)
+    profile = session.get("learning_profile")
+    saved = (json.loads(row["data_json"]).get("scenes_data") or {}).get(experience_for(profile)) if row else None
+    scenes = (saved or {}).get("scenes") or []
+    if not 0 <= scene < len(scenes):
+        return jsonify({"error": "No such scene."}), 404
+    text = scenes[scene]["say"]
+    if request.args.get("part") == "why":
+        text = (scenes[scene].get("check") or {}).get("why", "")
+        if not text:
+            return jsonify({"error": "No explanation for this scene."}), 404
+    try:
+        audio = speak(text, _scene_speed(profile))
+    except Exception as error:
+        app.logger.warning("scene voice failed: %s", type(error).__name__)
+        return jsonify({"error": "The voice isn't working right now. The words are on the screen."}), 503
+    reply = Response(audio, mimetype="audio/mpeg")
+    reply.headers["Cache-Control"] = "private, max-age=86400"
+    return reply
+
+
 @app.route("/api/audio/stream/<int:chapter_id>")
 @learner_required
 def stream_audio(chapter_id):
@@ -754,7 +839,7 @@ def game(chapter_id):
     
     
     return render_template("game.html", chapter=chapter, arcade=arcade_game_data(chapter),
-                           calm_default=not quiz_is_timed(session.get("learning_profile")))
+                           calm_default=experience_for(session.get("learning_profile")) != "lively")
 
 
 ARCADE_MAX_ROUNDS = 8

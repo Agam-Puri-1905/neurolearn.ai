@@ -1,0 +1,259 @@
+"""Picture lesson: scene checking, the experience setting, the routes, the voice cache, and a real-browser run."""
+import json
+
+import pytest
+
+import app as app_module
+from helpers import dob_for_age, learner_row, signup, start_topic
+from utils import scenes as scenes_module
+from utils import voice
+from utils.lesson_checks import LessonInvalid
+
+SAY = "Plants make their own food using sunlight, water and air. This is called photosynthesis and it happens in leaves."
+
+
+def raw_scenes(count=6, checks=3):
+    return {
+        "scenes": [{"heading": f"Idea {i}", "say": SAY, "pictures": ["seedling", "sun", "not_a_picture"]}
+                   for i in range(count)],
+        "checks": [{"question": f"Question {i}?", "options": ["Leaves", "Roots", "Rocks"], "answer": 0,
+                    "why": "Leaves catch the sunlight."} for i in range(checks)],
+    }
+
+
+# ---- clean_scenes ----
+
+def test_clean_scenes_keeps_known_pictures_and_puts_a_question_after_every_second_scene():
+    result = scenes_module.clean_scenes(raw_scenes(), allowed=["seedling", "sun"])
+    scenes = result["scenes"]
+    assert len(scenes) == 6 and scenes[0]["pictures"] == ["seedling", "sun"]
+    assert [i for i, s in enumerate(scenes) if "check" in s] == [1, 3, 5]
+
+
+def test_clean_scenes_uses_a_default_picture_when_none_are_known():
+    scenes = scenes_module.clean_scenes(raw_scenes(), allowed=[])["scenes"]
+    assert scenes[0]["pictures"] == [scenes_module.DEFAULT_PICTURE]
+
+
+@pytest.mark.parametrize("bad", [None, [], {"scenes": "nope"}, raw_scenes(count=3),
+                                 {"scenes": [{"heading": "", "say": SAY}] * 6},
+                                 {"scenes": [{"heading": "Too short", "say": "Hi there."}] * 6}])
+def test_clean_scenes_refuses_lessons_that_teach_too_little(bad):
+    with pytest.raises(LessonInvalid):
+        scenes_module.clean_scenes(bad, allowed=["sun"])
+
+
+def test_clean_scenes_caps_length_and_drops_broken_questions():
+    data = raw_scenes(count=12)
+    data["scenes"][0]["say"] = "word " * 400
+    data["checks"] = [{"question": "Two options?", "options": ["a", "b"], "answer": 0},
+                      {"question": "Answer out of range?", "options": ["a", "b", "c"], "answer": 5},
+                      {"question": "Same options?", "options": ["a", "a", "b"], "answer": 0},
+                      {"question": "Answer not a number?", "options": ["a", "b", "c"], "answer": "0"},
+                      "not a dict",
+                      {"question": "Good?", "options": ["a", "b", "c"], "answer": 2}]
+    scenes = scenes_module.clean_scenes(data, allowed=["sun"])["scenes"]
+    assert len(scenes) == scenes_module.MAX_SCENES
+    assert len(scenes[0]["say"].split()) == scenes_module.MAX_WORDS
+    assert [s["check"]["question"] for s in scenes if "check" in s] == ["Good?"]
+
+
+# ---- experience_for ----
+
+@pytest.mark.parametrize("profile, expected", [
+    (None, "lively"), ({}, "lively"), ({"has_adhd": True}, "balanced"), ({"sensory_sensitive": True}, "balanced"),
+    ({"has_autism": True, "experience": "lively"}, "lively"), ({"experience": "calm"}, "calm"),
+    ({"experience": "loud"}, "lively"),
+])
+def test_experience_follows_the_adults_choice_then_the_needs(profile, expected):
+    assert scenes_module.experience_for(profile) == expected
+
+
+def test_generate_scenes_asks_the_ai_with_the_picture_list(monkeypatch):
+    seen = {}
+
+    def fake_checked(system, prompt, model, check, label):
+        seen["prompt"] = prompt
+        return check(raw_scenes())
+    monkeypatch.setattr(scenes_module, "_generate_checked", fake_checked)
+    result = scenes_module.generate_scenes({"title": "Plants", "narration_script": "x"}, "unknown")
+    assert "seedling" in seen["prompt"] and "upbeat" in seen["prompt"] and len(result["scenes"]) == 6
+
+
+# ---- voice ----
+
+def test_voice_is_cached_so_each_scene_is_spoken_once(monkeypatch, tmp_path):
+    calls = []
+    monkeypatch.setattr(voice, "CACHE_DIR", tmp_path)
+    monkeypatch.setattr(voice, "kokoro_ready", lambda: False)
+    monkeypatch.setattr(voice, "_speak_edge", lambda text, speed: calls.append(text) or b"mp3")
+    assert voice.speak(" Hello   there ") == b"mp3" and voice.speak("Hello there") == b"mp3"
+    assert calls == ["Hello there"]
+
+
+def test_voice_falls_back_to_edge_when_kokoro_fails(monkeypatch, tmp_path):
+    monkeypatch.setattr(voice, "CACHE_DIR", tmp_path)
+    monkeypatch.setattr(voice, "kokoro_ready", lambda: True)
+    monkeypatch.setattr(voice, "_speak_kokoro", lambda text, speed: (_ for _ in ()).throw(RuntimeError()))
+    monkeypatch.setattr(voice, "_speak_edge", lambda text, speed: b"edge")
+    assert voice.speak("Hi", speed=5) == b"edge"
+
+
+def test_voice_refuses_empty_text():
+    with pytest.raises(ValueError):
+        voice.speak("   ")
+
+
+# ---- routes ----
+
+@pytest.fixture
+def lesson(client, fake_ai, outbox, monkeypatch):
+    signup(client, username="anna", email="anna@example.com")
+    start_topic(client)
+    made = []
+    monkeypatch.setattr(app_module, "generate_scenes",
+                        lambda chapter, experience: made.append(experience) or scenes_module.clean_scenes(
+                            raw_scenes(), allowed=["seedling", "sun"]))
+    spoken = []
+    monkeypatch.setattr(app_module, "speak", lambda text, speed: spoken.append((text, speed)) or b"ID3audio")
+    monkeypatch.setattr(app_module, "_prepare_voices", lambda scenes, speed: None)   # tested on its own below
+    return client, made, spoken
+
+
+def test_voices_are_prepared_in_order_in_the_background(monkeypatch):
+    import threading
+    spoken, done = [], threading.Event()
+    monkeypatch.setattr(app_module, "speak", lambda text, speed: spoken.append(text) or (len(spoken) == 3 and done.set()))
+    scenes = scenes_module.clean_scenes(raw_scenes(count=4, checks=1), allowed=["sun"])["scenes"]
+    app_module._prepare_voices(scenes, 1.0)
+    assert done.wait(5) and spoken[:3] == [SAY, SAY, "Leaves catch the sunlight."]
+
+
+def test_scene_page_loads_and_chapters_open_it(lesson):
+    client, _, _ = lesson
+    page = client.get("/scenes/1").get_data(as_text=True)
+    assert 'data-experience="lively"' in page and "Start the lesson" in page
+    assert "/scenes/${chapterId}" in client.get("/chapters").get_data(as_text=True)
+    assert "Watch as a picture lesson" in client.get("/learn/1").get_data(as_text=True)
+
+
+def test_scenes_are_made_once_and_saved(lesson):
+    client, made, _ = lesson
+    first = client.post("/api/scenes/1").get_json()
+    second = client.post("/api/scenes/1").get_json()
+    assert made == ["lively"] and first == second and len(first["scenes"]) == 6
+
+
+def test_scene_audio_reads_the_scene_and_the_explanation(lesson):
+    client, _, spoken = lesson
+    client.post("/api/scenes/1")
+    reply = client.get("/api/scene-audio/1/0")
+    assert reply.status_code == 200 and reply.mimetype == "audio/mpeg" and spoken[-1] == (SAY, 1.0)
+    assert client.get("/api/scene-audio/1/1?part=why").status_code == 200
+    assert spoken[-1][0] == "Leaves catch the sunlight."
+    assert client.get("/api/scene-audio/1/0?part=why").status_code == 404      # scene 0 has no question
+    assert client.get("/api/scene-audio/1/99").status_code == 404
+
+
+def test_scene_audio_before_scenes_exist_is_404(lesson):
+    client, _, _ = lesson
+    assert client.get("/api/scene-audio/1/0").status_code == 404
+
+
+def test_voice_failure_is_explained(lesson, monkeypatch):
+    client, _, _ = lesson
+    client.post("/api/scenes/1")
+    monkeypatch.setattr(app_module, "speak", lambda text, speed: (_ for _ in ()).throw(OSError()))
+    reply = client.get("/api/scene-audio/1/0")
+    assert reply.status_code == 503 and "words are on the screen" in reply.get_json()["error"]
+
+
+def test_scene_failure_offers_the_full_lesson(lesson, monkeypatch):
+    client, _, _ = lesson
+    monkeypatch.setattr(app_module, "generate_scenes", lambda c, e: (_ for _ in ()).throw(LessonInvalid("x")))
+    reply = client.post("/api/scenes/1")
+    assert reply.status_code == 502 and "full lesson" in reply.get_json()["error"]
+
+
+def test_unknown_chapter(lesson):
+    client, _, _ = lesson
+    assert client.get("/scenes/9").headers["Location"].endswith("/chapters")
+    assert client.post("/api/scenes/9").status_code == 404
+
+
+def test_scene_pages_need_a_signed_in_learner(client):
+    for method, url in (("get", "/scenes/1"), ("post", "/api/scenes/1"), ("get", "/api/scene-audio/1/0")):
+        assert getattr(client, method)(url).status_code in (302, 401)
+
+
+def test_calm_students_get_calm_scenes_and_a_slower_voice(lesson):
+    client, made, spoken = lesson
+    with client.session_transaction() as s:
+        s["learning_profile"] = {**(s.get("learning_profile") or {}), "experience": "calm"}
+    client.post("/api/scenes/1")
+    client.get("/api/scene-audio/1/0")
+    assert made == ["calm"] and spoken[-1][1] == 0.92
+    assert app_module._scene_speed({"slow_processing": True}) == 0.85
+
+
+# ---- profile form ----
+
+def _profile_form(client, learner_id, **extra):
+    return client.post("/parent-form", data={"learner_id": learner_id, "student_name": "Kid", **extra})
+
+
+def test_profile_form_saves_the_experience_choice(client, outbox):
+    signup(client, role="parent", age=40, username="asha", email="asha@example.com")
+    client.post("/students/new", data={"name": "Kid", "date_of_birth": dob_for_age(10), "confirm_guardian": "yes"})
+    kid = learner_row(name="Kid")
+    _profile_form(client, kid["id"], experience="calm")
+    assert json.loads(learner_row(name="Kid")["profile_json"])["experience"] == "calm"
+    _profile_form(client, kid["id"], experience="shouty")
+    assert "experience" not in json.loads(learner_row(name="Kid")["profile_json"])
+    page = client.get(f"/parent-form?learner_id={kid['id']}").get_data(as_text=True)
+    assert 'name="experience" value="lively"' in page
+
+
+# ---- real browser ----
+
+def test_picture_lesson_in_a_real_browser(lesson):
+    pytest.importorskip("playwright.sync_api")
+    from test_game_browser import fits_phone
+    import threading
+    from playwright import sync_api
+    from werkzeug.serving import make_server
+    client, _, _ = lesson
+    server = make_server("127.0.0.1", 0, app_module.app, threaded=True)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    try:
+        with sync_api.sync_playwright() as p:
+            try:
+                browser = p.chromium.launch()
+            except Exception as error:
+                pytest.skip(f"No Playwright browser: {type(error).__name__}")
+            context = browser.new_context(viewport={"width": 360, "height": 740}, has_touch=True)
+            cookie = client.get_cookie("session")
+            context.add_cookies([{"name": "session", "value": cookie.value, "domain": "127.0.0.1", "path": "/"}])
+            page = context.new_page()
+            errors = []
+            page.on("pageerror", lambda e: errors.append(str(e)))
+            page.goto(f"http://127.0.0.1:{server.server_port}/scenes/1")
+            page.get_by_role("button", name="Start the lesson").click()
+            # Regression: layout styles once overrode "hidden", so every panel showed at once.
+            visible = page.evaluate("""['scene-loading','scene-error','scene-start','scene-view','scene-check','scene-done']
+                .filter(id => getComputedStyle(document.getElementById(id)).display !== 'none')""")
+            assert visible == ["scene-view"] and page.is_visible("#scene-controls")
+            assert page.inner_text("#scene-heading") == "Idea 0" and page.locator("#scene-pictures img").count() == 2
+            assert page.locator("#scene-caption .w").count() == len(SAY.split())
+            page.get_by_role("button", name="Next").click()           # scene 2
+            page.get_by_role("button", name="Next").click()           # its question
+            page.wait_for_selector("#scene-check:not([hidden])")
+            assert not page.is_visible("#scene-controls") and not page.is_visible("#scene-view")
+            page.get_by_role("button", name="Rocks").click()
+            assert "Not quite" in page.inner_text("#check-feedback")
+            page.get_by_role("button", name="Next scene").click()
+            assert page.inner_text("#scene-heading") == "Idea 2"
+            assert fits_phone(page) and not errors
+            browser.close()
+    finally:
+        server.shutdown()

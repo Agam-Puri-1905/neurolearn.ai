@@ -35,6 +35,7 @@
                 <div class="mb-4">
                     <p class="text-ink-2">{{ chapter.subject_domain }}</p>
                     <h1 id="chapter-title" class="text-xl font-bold font-heading leading-snug">{{ chapter.title }}</h1>
+                    <a class="btn-primary inline-block mt-3 px-4 py-2" href="{{ url_for('scenes_page', chapter_id=chapter.chapter_id) }}">Watch as a picture lesson</a>
                 </div>
 
                 <div id="emotion-detector-container" class="emotion-detector-section"></div>

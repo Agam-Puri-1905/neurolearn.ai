@@ -23,7 +23,7 @@ NeuroLearn turns a chapter into short, calm lessons with a game and a quiz. It a
    - a clear photo of a textbook page;
    - a scanned PDF of up to 10 pages.
 3. When a photo or scan is uploaded, NeuroLearn shows the text it read. **Check it with the student and fix any wrong words before pressing "Make my lessons".** Picture reading is good but never perfect, especially with blurry photos, handwriting or Hindi text.
-4. The student works through: lesson, game (or "Skip to the quiz"), quiz, results.
+4. The student works through: picture lesson (short scenes with pictures, a narrator and quick questions; "Full lesson text" shows the whole lesson), game (or "Skip to the quiz"), quiz, results.
 
 **Option B: One classroom screen for the whole class**
 
@@ -58,6 +58,12 @@ NeuroLearn turns a chapter into short, calm lessons with a game and a quiz. It a
 
 ## 3. Tips for calm sessions
 
+- Each student's learning profile has an **experience** setting:
+  - **Lively:** movement, sounds, celebrations and faster games.
+  - **Balanced:** gentler movement and sound.
+  - **Calm:** still pictures, no sound effects, and nothing moves on until the student presses Next.
+  - If you leave it blank, students with a listed need get Balanced and everyone else gets Lively.
+  - Change it at any time by editing the profile.
 - Lessons have no time pressure except the optional Study Battle timer.
 - Students can take a break at any time.
 - Background music is off by default.

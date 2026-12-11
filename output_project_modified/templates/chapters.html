@@ -118,7 +118,7 @@
             });
             const result = await response.json();
             if (result.status === 'success' || result.status === 'cached') {
-                window.location.href = `/learn/${chapterId}`;
+                window.location.href = `/scenes/${chapterId}`;  // the picture lesson; the full text is one tap away
             } else {
                 fail(result.error || "We couldn't prepare this lesson. Please try again.");
             }
