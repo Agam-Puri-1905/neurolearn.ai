@@ -32,12 +32,12 @@ def test_the_game_is_random_and_none_repeats_until_all_are_played(browser_page):
     page.wait_for_function("window.practiceGame && practiceGame.choice")
     assert page.locator('input[name="game-choice"]').count() == 0            # the student can't choose
     ready = page.evaluate("Object.keys(gameList).sort()")
-    assert ready == ["catcher", "pairs", "rocket", "slice"]                  # the fake lesson has no own game
+    assert ready == ["catcher", "pairs", "rocket", "slice", "surf"]          # the fake lesson has no own game
     picks = page.evaluate("[practiceGame.choice, ...Array.from({length: 39}, () => practiceGame.pick())]")
-    for start in range(0, 40, 4):
-        assert sorted(picks[start:start + 4]) == ready
+    for start in range(0, 40, 5):
+        assert sorted(picks[start:start + 5]) == ready
     assert all(a != b for a, b in zip(picks, picks[1:])) and not errors
-    assert len({tuple(picks[i:i + 4]) for i in range(0, 40, 4)}) > 1         # and the order changes
+    assert len({tuple(picks[i:i + 5]) for i in range(0, 40, 5)}) > 1         # and the order changes
 
 
 def test_the_chapter_question_game_is_left_out_of_the_mix(browser_page):
@@ -283,6 +283,75 @@ def test_owl_rocket_explains_when_the_engine_cannot_load(browser_page):
     page.goto(f"{base}/game/1?game=rocket")
     page.get_by_role("button", name="Play another game").click()
     assert page.is_visible("#game-board")
+
+
+# ---- Owl Surf ----
+
+def surf(page, base, speed):
+    open_arcade(page, base, "surf", speed=speed)
+    wait_phase(page, "ready")
+    page.get_by_role("button", name="Surf!").click()
+
+
+def test_owl_surf_jump_catch_fish_and_answer_to_nightfall(browser_page):
+    page, base, errors = browser_page
+    surf(page, base, "arcade")
+    wait_phase(page, "fly")
+    water = page.evaluate("practiceGame.current.waterY")
+    page.keyboard.press("Space")                                              # jump
+    page.wait_for_timeout(250)
+    assert page.evaluate("practiceGame.current.ship.y") < water - 40 and page.evaluate("practiceGame.current.airborne")
+    page.wait_for_function("!practiceGame.current.airborne", timeout=3000)   # and back on the water
+    # A fish right in front of the owl is caught.
+    page.evaluate("""() => { const g = practiceGame.current; g.flyer('fish', g.ship.y - 18, 30);
+        const f = g.flyers.getChildren().at(-1); f.x = g.ship.x + 10; }""")
+    page.wait_for_function("practiceGame.current.stars >= 1")
+    for left in (2, 1):
+        wait_phase(page, "ask")
+        assert page.evaluate("practiceGame.current.queue.length") == left
+        page.keyboard.press(answer_key(page))
+        page.wait_for_function("document.querySelector('#game-feedback').textContent.startsWith('Right!')")
+    page.wait_for_selector("#game-overlay:not([hidden])")
+    assert "surfed all day" in page.inner_text("#overlay-msg") and "fish" in page.inner_text("#overlay-msg")
+    assert page.locator(".rocket-stage canvas").count() == 0                 # the engine is shut down
+    assert fits_phone(page) and not errors
+
+
+def test_owl_surf_calm_has_no_rocks_and_a_wrong_answer_waits(browser_page):
+    page, base, errors = browser_page
+    surf(page, base, "calm")
+    wait_phase(page, "fly")
+    assert page.evaluate("practiceGame.current.pace.stormGap") == 0                    # no rocks in calm
+    page.evaluate("practiceGame.current.flightLeft = 0")
+    wait_phase(page, "ask")
+    page.wait_for_timeout(600)
+    wrong = int(answer_key(page, right=False)) - 1
+    box = page.locator(".rocket-stage canvas").bounding_box()
+    page.touchscreen.tap(box["x"] + box["width"] * 0.7, box["y"] + 8 + 86 * wrong + 43)
+    wait_phase(page, "told")
+    assert "Not quite" in page.inner_text("#game-feedback")
+    page.wait_for_timeout(2500)
+    assert page.evaluate("practiceGame.current.phase") == "told"                       # waits for Next
+    page.get_by_role("button", name="Next", exact=True).click()
+    wait_phase(page, "fly")
+    assert not errors
+
+
+def test_owl_surf_with_less_movement_goes_straight_to_the_answers(browser_page):
+    page, base, errors = browser_page
+    page.emulate_media(reduced_motion="reduce")
+    surf(page, base, "arcade")
+    wait_phase(page, "ask")
+    page.keyboard.press(answer_key(page))
+    assert "Right!" in page.inner_text("#game-feedback") and not errors
+
+
+def test_owl_surf_runs_smoothly(browser_page):
+    page, base, errors = browser_page
+    surf(page, base, "arcade")
+    wait_phase(page, "fly")
+    page.wait_for_timeout(2500)
+    assert page.evaluate("practiceGame.current.phaser.loop.actualFps") > 45 and not errors
 
 
 def test_sound_is_on_except_for_calm_and_the_choice_is_kept(browser_page):

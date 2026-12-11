@@ -192,6 +192,18 @@ Phase 7, stage 2:
   - Calm speed has no storm clouds and no bonus bar, and waits for the student. "Less movement" skips the flying.
 - **The game is picked at random.** Students no longer choose. Every game comes up once before any repeats. `/game/<chapter>?game=rocket` (or `slice`, `catcher`, `pairs`, `chapter`) opens one directly.
 - **New game sounds**, made by `tools/make_sounds.py`. On by default, except for the Calm experience.
+
+Phase 7, stage 3 (owner feedback after trying the prototype):
+- **Faster lesson voice:** narration plays sentence by sentence; the student's sentence always goes before background
+  preparation; words wait up to 4 seconds for the voice, then show with a note.
+- **Webcam on the picture lesson** (when a parent allowed it).
+- **Sort Catcher** holds each fact still while it is read; its fall is timed in seconds, so phones get as long as big screens.
+- **The chapter's own question game** is no longer in the random mix (`?game=chapter` still opens it).
+- **Sunny Pop palette:** coral, teal and sunshine yellow, navy text on cream. Calm students get softer colours.
+  `tests/test_palette.py` checks every text colour reaches 4.5:1.
+- **Owl Surf** (`static/js/owl_surf.js`, `?game=surf`): a second Phaser game. Tap to jump for fish (and over rocks
+  in Arcade), then leap onto the right answer; each right answer moves the day from sunrise to night.
+  It shares Owl Rocket's answer cards, scoring and retries.
 - On phones the top bar scrolls away on the game page, so it never covers a question.
 
 ## 7. Known gaps (not yet built)

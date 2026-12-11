@@ -37,10 +37,11 @@ NeuroLearn turns a chapter into short, calm lessons with a game and a quiz. It a
 
 - After each lesson, NeuroLearn picks a game at random. Every game comes up once before any repeats:
   - **Owl Rocket:** steer the owl, catch stars, then fly into the right answer;
-  - the chapter's own game;
+  - **Owl Surf:** tap to jump for fish while riding the waves, then leap onto the right answer;
   - **Answer Slice:** tap or swipe the floating answer, or press keys 1 to 4;
   - **Sort Catcher:** steer a fact into the True or False basket;
   - **Memory Pairs:** match ideas and answers.
+- The chapter's own question game is left out of the mix, because it feels like the quiz that follows. Open it with `?game=chapter` at the end of the game page address.
 - **Speed:** "Calm" is chosen for students with any learning need. It is slow, takes no points away, and waits for "Next". "Arcade" is faster.
 - Every game has a Pause button. With "Less movement" on in Reading settings, nothing moves.
 - On a classroom screen, Memory Pairs and Sort Catcher work well with the class calling out answers.

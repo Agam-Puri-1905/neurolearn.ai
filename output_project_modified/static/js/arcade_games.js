@@ -467,6 +467,7 @@ const NeuroGames = {
         const make = {
             chapter: () => new PracticeGame(board, window.gameType, window.gameData),
             rocket: () => new OwlRocket(board, data.slice || [], window.gameAssets),
+            surf: () => new OwlSurf(board, data.slice || [], window.gameAssets),
             slice: () => new AnswerSlice(board, data.slice || []),
             catcher: () => new SortCatcher(board, data.catcher || []),
             pairs: () => new MemoryPairs(board, data.pairs || []),

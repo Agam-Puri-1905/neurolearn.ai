@@ -10,6 +10,7 @@
 {# The student doesn't choose: arcade_games.js picks one at random. #}
 {% set games = [
     ('rocket', 'Owl Rocket', 'Steer by dragging or with the up and down arrows. Fly into the right answer to climb from the meadow to space.', arcade.slice|length > 0),
+    ('surf', 'Owl Surf', 'Tap to jump for fish while you ride the waves. Then tap the right answer to leap onto it and move the day on.', arcade.slice|length > 0),
     ('chapter', chapter.game_title, instructions.get(chapter.game_type, 'Follow the steps in the game.'), chapter.game_items|length > 0),
     ('slice', 'Answer Slice', 'Answer bubbles float up. Slice or tap the one that answers the question. Keys 1 to 4 work too.', arcade.slice|length > 0),
     ('catcher', 'Sort Catcher', 'A fact falls down. Steer it into the True or False basket with the arrow keys, by dragging, or by tapping a basket.', arcade.catcher|length > 0),
@@ -85,4 +86,5 @@
 <script src="{{ url_for('static', filename='js/game_engine.js') }}"></script>
 <script src="{{ url_for('static', filename='js/arcade_games.js') }}"></script>
 <script src="{{ url_for('static', filename='js/owl_rocket.js') }}"></script>
+<script src="{{ url_for('static', filename='js/owl_surf.js') }}"></script>
 {% endblock %}
