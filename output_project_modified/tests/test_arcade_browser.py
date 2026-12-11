@@ -40,6 +40,36 @@ def test_the_game_is_random_and_none_repeats_until_all_are_played(browser_page):
     assert len({tuple(picks[i:i + 4]) for i in range(0, 40, 4)}) > 1         # and the order changes
 
 
+def test_the_chapter_question_game_is_left_out_of_the_mix(browser_page):
+    # The owner: students already take a quiz, so the quiz-like chapter game shouldn't come up at random.
+    page, base, errors = browser_page
+    page.goto(f"{base}/game/1")
+    page.wait_for_function("window.practiceGame && practiceGame.choice")
+    picks = page.evaluate("""() => {
+        localStorage.removeItem('neurolearn_games_seen');
+        window.gameList = { chapter: {}, slice: {}, pairs: {} };
+        const mixed = Array.from({ length: 12 }, () => practiceGame.pick());
+        window.gameList = { chapter: {} };
+        return [mixed, practiceGame.pick()];
+    }""")
+    assert "chapter" not in picks[0] and set(picks[0]) == {"slice", "pairs"}
+    assert picks[1] == "chapter" and not errors                               # unless it is the only game
+
+
+def test_sort_catcher_waits_while_the_fact_is_read(browser_page):
+    # Regression: on a phone the fact fell at once and reached the baskets before it could be read.
+    page, base, errors = browser_page
+    open_arcade(page, base, "catcher", speed="arcade")
+    where = "document.querySelector('#catch-card').style.transform"
+    page.wait_for_timeout(1200)
+    assert page.evaluate(where).endswith(", 0px)")                            # still at the top
+    assert "Read it" in page.inner_text("#game-feedback")
+    seconds = page.evaluate("""() => { const g = practiceGame.current;
+        const floor = g.trueBasket.offsetTop - g.card.offsetHeight - 6;
+        g.hold = 0; g.tick(0.016); return floor / g.fallSpeed; }""")
+    assert seconds >= 8 and not errors                                        # the fall itself takes 8 seconds or more
+
+
 def test_answer_slice_with_number_keys_in_calm_speed(browser_page):
     page, base, errors = browser_page
     open_arcade(page, base, "slice", speed="calm")

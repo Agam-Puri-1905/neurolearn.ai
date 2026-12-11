@@ -4,6 +4,7 @@ Research behind the shape: engagement with lesson videos drops after about 6 min
 something to do hold attention best (Guo, Kim & Rubin 2014). So: 6 to 8 scenes of about 30-60 seconds each.
 """
 import pathlib
+import re
 
 from utils.ai_processor import _generate_checked, model_setting
 from utils.lesson_checks import LessonInvalid
@@ -28,6 +29,22 @@ def experience_for(profile):
 
 def picture_names():
     return sorted(p.stem for p in PICTURE_DIR.glob("*.svg"))
+
+
+def sentences(text, shortest=5):
+    """Split narration into sentences, so the voice can start after the first one instead of the whole scene.
+    A sentence under `shortest` words joins the next one: very short clips sound choppy.
+    Joining the parts with spaces gives back the same words."""
+    pieces = [p for p in re.split(r"(?<=[.!?])\s+", " ".join(str(text or "").split())) if p]
+    parts = []
+    for piece in pieces:
+        if parts and len(parts[-1].split()) < shortest:
+            parts[-1] = f"{parts[-1]} {piece}"
+        else:
+            parts.append(piece)
+    if len(parts) > 1 and len(parts[-1].split()) < shortest:
+        parts[-2:] = [f"{parts[-2]} {parts[-1]}"]
+    return parts
 
 
 def _words(text, limit):

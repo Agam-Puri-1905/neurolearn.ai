@@ -135,16 +135,67 @@ def lesson(client, fake_ai, outbox, monkeypatch):
     spoken = []
     monkeypatch.setattr(app_module, "speak", lambda text, speed: spoken.append((text, speed)) or b"ID3audio")
     monkeypatch.setattr(app_module, "_prepare_voices", lambda scenes, speed: None)   # tested on its own below
+    monkeypatch.setattr(app_module, "warm_voice", lambda: None)                      # no real voice model in tests
     return client, made, spoken
 
 
-def test_voices_are_prepared_in_order_in_the_background(monkeypatch):
+FIRST, SECOND = SAY.split(". ")[0] + ".", SAY.split(". ")[1]
+
+
+def test_voices_are_prepared_sentence_by_sentence_in_order(monkeypatch):
     import threading
     spoken, done = [], threading.Event()
-    monkeypatch.setattr(app_module, "speak", lambda text, speed: spoken.append(text) or (len(spoken) == 3 and done.set()))
+    monkeypatch.setattr(app_module, "speak", lambda text, speed: spoken.append(text) or (len(spoken) == 5 and done.set()))
     scenes = scenes_module.clean_scenes(raw_scenes(count=4, checks=1), allowed=["sun"])["scenes"]
     app_module._prepare_voices(scenes, 1.0)
-    assert done.wait(5) and spoken[:3] == [SAY, SAY, "Leaves catch the sunlight."]
+    assert done.wait(5) and spoken[:5] == [FIRST, SECOND, FIRST, SECOND, "Leaves catch the sunlight."]
+
+
+@pytest.mark.parametrize("text, parts", [
+    ("One two three four five. Six seven eight nine ten!", ["One two three four five.", "Six seven eight nine ten!"]),
+    ("Hi there. One two three four five six.", ["Hi there. One two three four five six."]),       # short joins the next
+    ("One two three four five six. Is it?", ["One two three four five six. Is it?"]),            # short last joins back
+    ("No full stop at the end", ["No full stop at the end"]),
+    ("", []),
+])
+def test_sentences(text, parts):
+    assert scenes_module.sentences(text) == parts
+    assert " ".join(parts).split() == text.split()                                               # no words lost
+
+
+def test_scenes_come_with_their_sentences(lesson):
+    client, _, _ = lesson
+    scene = client.post("/api/scenes/1").get_json()["scenes"][0]
+    assert scene["parts"] == [FIRST, SECOND]
+
+
+def test_scene_audio_one_sentence_at_a_time(lesson):
+    client, _, spoken = lesson
+    client.post("/api/scenes/1")
+    assert client.get("/api/scene-audio/1/0?s=1").status_code == 200 and spoken[-1][0] == SECOND
+    assert client.get("/api/scene-audio/1/0?s=0").status_code == 200 and spoken[-1][0] == FIRST
+    assert client.get("/api/scene-audio/1/0?s=2").status_code == 404
+    assert client.get("/api/scene-audio/1/0?s=x").status_code == 404
+
+
+def test_voice_model_warms_up_when_the_lesson_opens(lesson, monkeypatch):
+    import threading
+    client, _, _ = lesson
+    warmed = threading.Event()
+    monkeypatch.setattr(app_module, "warm_voice", warmed.set)
+    client.get("/scenes/1")
+    assert warmed.wait(5)
+    monkeypatch.setattr(app_module, "warm_voice", lambda: (_ for _ in ()).throw(OSError()))
+    assert client.get("/scenes/1").status_code == 200                                            # a failure is only logged
+
+
+def test_webcam_shows_on_the_picture_lesson_only_when_allowed(lesson):
+    client, _, _ = lesson
+    assert "emotion-detector-container" not in client.get("/scenes/1").get_data(as_text=True)
+    with client.session_transaction() as s:
+        s["camera_allowed"] = True
+    page = client.get("/scenes/1").get_data(as_text=True)
+    assert "emotion-detector-container" in page and "emotion_detector.js" in page and "face-api.min.js" in page
 
 
 def test_scene_page_loads_and_chapters_open_it(lesson):

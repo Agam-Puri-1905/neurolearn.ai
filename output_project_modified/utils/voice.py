@@ -41,6 +41,13 @@ def _kokoro_engine():
     return _kokoro
 
 
+def warm_up():
+    """Load the voice model ahead of time (about 3 seconds), so the first sentence isn't held up by it."""
+    if kokoro_ready() and _kokoro is None:
+        with _making:
+            _kokoro_engine()
+
+
 def _speak_kokoro(text, speed):
     import soundfile
     voice = kokoro_voice()

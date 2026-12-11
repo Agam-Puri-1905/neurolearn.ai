@@ -17,6 +17,9 @@
     let paused = false;
     let words = [];
     let wordEnds = [];
+    let parts = [];
+    let partSpans = [];   // [where the sentence starts, how much of the scene it is], as fractions
+    let part = 0;
     let afterAudio = null;
 
     function show(id) {
@@ -81,10 +84,19 @@
         void $('scene-heading').offsetWidth;
         $('scene-heading').classList.add('enter');
 
-        words = scene.say.split(/\s+/);
+        // The voice comes one sentence at a time, so the first sentence plays while the rest is made.
+        parts = Array.isArray(scene.parts) && scene.parts.length ? scene.parts : [scene.say];
+        words = parts.join(' ').split(/\s+/).filter(Boolean);
         let total = 0;
         wordEnds = words.map((w) => (total += w.length + 1));
         wordEnds = wordEnds.map((n) => n / total);
+        let before = 0;
+        partSpans = parts.map((p) => {
+            const size = p.split(/\s+/).filter(Boolean).reduce((n, w) => n + w.length + 1, 0) / total;
+            const span = [before, size];
+            before += size;
+            return span;
+        });
         $('scene-caption').innerHTML = '';
         words.forEach((w) => {
             const span = document.createElement('span');
@@ -96,12 +108,24 @@
         show('scene-view');
         $('scene-back').disabled = i === 0;
         $('scene-heading').focus({ preventScroll: true });
-        speak(`/api/scene-audio/${chapterId}/${i}`, () => sceneEnded());
-        prefetch(i + 1);
+        playPart(0);
     }
 
-    function prefetch(i) {
-        if (i < scenes.length) fetch(`/api/scene-audio/${chapterId}/${i}`).catch(() => {});
+    function partUrl(sceneIndex, k) {
+        return `/api/scene-audio/${chapterId}/${sceneIndex}?s=${k}`;
+    }
+
+    function playPart(k) {
+        part = k;
+        const sceneIndex = index;
+        speak(partUrl(sceneIndex, k), () => (k + 1 < parts.length ? playPart(k + 1) : sceneEnded()));
+        // Ask for the next sentence now, so it is ready when this one ends.
+        if (k + 1 < parts.length) prefetch(partUrl(sceneIndex, k + 1));
+        else if (sceneIndex + 1 < scenes.length) prefetch(partUrl(sceneIndex + 1, 0));
+    }
+
+    function prefetch(url) {
+        fetch(url).catch(() => { /* fetched again when it is needed */ });
     }
 
     function speak(url, onEnd) {
@@ -132,10 +156,12 @@
     audio.addEventListener('error', () => { if (!$('scene-view').hidden) voiceFailed(); });
     audio.addEventListener('playing', () => voiceNote(''));
     audio.addEventListener('timeupdate', () => {
-        if (!$('scene-view').hidden && audio.duration) lightWords(audio.currentTime / audio.duration);
+        if ($('scene-view').hidden || !audio.duration || !partSpans[part]) return;
+        const [start, size] = partSpans[part];
+        lightWords(start + size * (audio.currentTime / audio.duration));
     });
     audio.addEventListener('ended', () => {
-        if (!$('scene-view').hidden) lightWords(1);
+        if (!$('scene-view').hidden && partSpans[part]) lightWords(partSpans[part][0] + partSpans[part][1]);
         const next = afterAudio;
         afterAudio = null;
         if (next) next();
@@ -268,6 +294,12 @@
         if (event.key === 'ArrowRight') goNext();
         if (event.key === 'ArrowLeft') $('scene-back').click();
     });
+
+    // The webcam, when a parent allowed it (the page only includes the camera box then).
+    // It shows the student's own picture and records a mood word every 10 seconds; video never leaves the device.
+    if ($('emotion-detector-container') && window.EmotionDetector && window.faceapi) {
+        new window.EmotionDetector({ chapterId }).init('#emotion-detector-container');
+    }
 
     load();
 })();

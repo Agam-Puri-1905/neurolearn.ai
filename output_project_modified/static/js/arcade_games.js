@@ -4,7 +4,13 @@
 // and waits for "Next". "Less movement" (the reading setting or the device setting) stops all movement.
 // Needs game_engine.js first, for $, el, shuffled, gameSay and gameFinish.
 
-const SPEEDS = { calm: { rise: 35, fall: 30 }, arcade: { rise: 95, fall: 85 } };
+// Sort Catcher's fall is set in seconds, not pixels, so a small phone screen gives as much time as a big one.
+const SPEEDS = { calm: { rise: 35, fallSeconds: 16 }, arcade: { rise: 95, fallSeconds: 8 } };
+
+// Time to read a fact before it starts to fall: about a third of a second a word, 2 to 6 seconds.
+function readingSeconds(text) {
+    return Math.min(6, Math.max(2, String(text).split(/\s+/).length * 0.33));
+}
 
 function speedChoice() {
     return document.querySelector('input[name="game-speed"]:checked')?.value === 'arcade' ? 'arcade' : 'calm';
@@ -302,7 +308,9 @@ class SortCatcher extends ArcadeGame {
         this.card.hidden = false;
         this.card.textContent = fact.statement;
         this.showStatus();
-        gameSay(this.still ? 'Is this true or false? Choose a basket.' : 'Steer it: left for True, right for False.');
+        gameSay(this.still ? 'Is this true or false? Choose a basket.' : 'Read it, then steer: left for True, right for False.');
+        this.hold = readingSeconds(fact.statement);   // stays still at the top while the student reads
+        this.fallSpeed = 0;
         this.y = 0;
         this.x = this.target = this.laneX(null);
         this.place();
@@ -315,8 +323,17 @@ class SortCatcher extends ArcadeGame {
 
     tick(dt) {
         this.x += (this.target - this.x) * Math.min(1, dt * 10);
-        this.y += (this.fast ? 600 : SPEEDS[this.speed].fall) * dt;
         const floor = this.trueBasket.offsetTop - this.card.offsetHeight - 6;
+        if (this.hold > 0 && !this.fast) {
+            this.hold -= dt;
+            this.place();
+            return;
+        }
+        if (!this.fallSpeed) {
+            const seconds = Math.max(SPEEDS[this.speed].fallSeconds, readingSeconds(this.facts[this.index].statement) * 2);
+            this.fallSpeed = Math.max(10, floor / seconds);
+        }
+        this.y += (this.fast ? 600 : this.fallSpeed) * dt;
         if (this.y >= floor) {
             this.y = floor;
             if (this.lane) this.land();
@@ -457,8 +474,11 @@ const NeuroGames = {
         this.current = make ? make() : null;
     },
     // Random, but every game comes up once before any repeats, and never the same one twice in a row.
+    // The chapter's own question game is left out: it feels like the quiz that follows. It is used only
+    // when no other game can be made, and teachers can still open it with ?game=chapter.
     pick() {
-        const ready = Object.keys(window.gameList);
+        const all = Object.keys(window.gameList);
+        const ready = all.some(g => g !== 'chapter') ? all.filter(g => g !== 'chapter') : all;
         let seen = [];
         try { seen = JSON.parse(localStorage.getItem('neurolearn_games_seen')) || []; } catch (e) { /* start again */ }
         if (!Array.isArray(seen)) seen = [];

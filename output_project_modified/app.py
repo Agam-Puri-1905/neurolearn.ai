@@ -21,8 +21,9 @@ from security import init_security
 from utils import ocr
 from utils.ai_processor import extract_text_from_pdf, generate_syllabus, process_chapter, call_llm, model_setting
 from utils.tts_engine import generate_chapter_audio_stream, get_voice_for_language
-from utils.scenes import EXPERIENCES, experience_for, generate_scenes
+from utils.scenes import EXPERIENCES, experience_for, generate_scenes, sentences
 from utils.voice import speak
+from utils.voice import warm_up as warm_voice
 from utils.lesson_checks import LessonInvalid, clean_quiz, grade_quiz, true_false_from_quiz, xp_for_score
 from utils.story_generator import generate_manga_story, generate_manga_image, generate_simplified_content
 
@@ -703,8 +704,22 @@ def scenes_page(chapter_id):
     if not row:
         return redirect(url_for("chapters"))
     chapter = json.loads(row["data_json"])
+    threading.Thread(target=_warm_voice_quietly, daemon=True).start()   # ready by the time the scenes arrive
     return render_template("scenes.html", chapter_id=chapter_id, title=chapter.get("title", "Lesson"),
-                           experience=experience_for(session.get("learning_profile")))
+                           experience=experience_for(session.get("learning_profile")),
+                           camera_allowed=bool(session.get("camera_allowed")))
+
+
+def _warm_voice_quietly():
+    try:
+        warm_voice()
+    except Exception as error:
+        app.logger.warning("voice warm-up failed: %s", type(error).__name__)
+
+
+def _with_parts(scenes):
+    """Each scene with its narration split into sentences, which the page plays one after another."""
+    return [{**scene, "parts": sentences(scene["say"])} for scene in scenes]
 
 
 @app.route("/api/scenes/<int:chapter_id>", methods=["POST"])
@@ -726,12 +741,13 @@ def api_scenes(chapter_id):
         chapter["scenes_data"] = saved
         _save_chapter(db, chapter_id, chapter)
     _prepare_voices(saved[experience]["scenes"], _scene_speed(session.get("learning_profile")))
-    return jsonify({"scenes": saved[experience]["scenes"], "experience": experience})
+    return jsonify({"scenes": _with_parts(saved[experience]["scenes"]), "experience": experience})
 
 
 def _prepare_voices(scenes, speed):
-    """Speak every scene in the background, in order, so the student rarely waits. Cached clips return at once."""
-    texts = [t for scene in scenes for t in (scene["say"], (scene.get("check") or {}).get("why")) if t]
+    """Speak every sentence in the background, in order, so the student rarely waits. Cached clips return at once."""
+    texts = [t for scene in scenes
+             for t in (*sentences(scene["say"]), (scene.get("check") or {}).get("why")) if t]
 
     def run():
         for text in texts:
@@ -746,7 +762,7 @@ def _prepare_voices(scenes, speed):
 @app.route("/api/scene-audio/<int:chapter_id>/<int:scene>")
 @learner_required
 def scene_audio(chapter_id, scene):
-    """The narrator's voice for one scene, or (?part=why) the explanation after its question."""
+    """The narrator's voice for one scene, one sentence of it (?s=0, 1, ...), or (?part=why) the explanation."""
     row = _chapter_row(get_db(), chapter_id)
     profile = session.get("learning_profile")
     saved = (json.loads(row["data_json"]).get("scenes_data") or {}).get(experience_for(profile)) if row else None
@@ -758,6 +774,12 @@ def scene_audio(chapter_id, scene):
         text = (scenes[scene].get("check") or {}).get("why", "")
         if not text:
             return jsonify({"error": "No explanation for this scene."}), 404
+    elif request.args.get("s") is not None:
+        parts = sentences(text)
+        part = request.args.get("s", type=int)
+        if part is None or not 0 <= part < len(parts):
+            return jsonify({"error": "No such sentence."}), 404
+        text = parts[part]
     try:
         audio = speak(text, _scene_speed(profile))
     except Exception as error:
