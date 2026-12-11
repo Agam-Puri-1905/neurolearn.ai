@@ -752,7 +752,7 @@ def _prepare_voices(scenes, speed):
     def run():
         for text in texts:
             try:
-                speak(text, speed)
+                speak(text, speed, background=True)   # steps aside whenever a student is waiting
             except Exception as error:
                 app.logger.warning("scene voice prepare failed: %s", type(error).__name__)
                 return

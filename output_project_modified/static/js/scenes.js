@@ -24,6 +24,7 @@
 
     function show(id) {
         panels.forEach((p) => { $(p).hidden = p !== id; });
+        if (id !== 'scene-view') clearTimeout(waitTimer);
         $('scene-controls').hidden = id !== 'scene-view';
     }
 
@@ -50,6 +51,7 @@
             drawProgress();
             show('scene-start');
             $('scene-begin').focus();
+            prefetch(partUrl(0, 0));   // the first sentence gets made while the student is on this screen
         } catch (error) {
             $('scene-error-text').textContent = navigator.onLine === false
                 ? "You're offline. Check the internet connection, then try again."
@@ -108,6 +110,7 @@
         show('scene-view');
         $('scene-back').disabled = i === 0;
         $('scene-heading').focus({ preventScroll: true });
+        holdWords();
         playPart(0);
     }
 
@@ -133,8 +136,25 @@
         paused = false;
         setPlayLabel();
         audio.src = url;
-        voiceNote('The voice is getting ready…');
         play();
+    }
+
+    // The words wait for the voice, so reading and listening start together. If the voice takes more
+    // than a few seconds, the words show anyway and the voice joins in when it is ready.
+    const VOICE_WAIT_MS = 4000;
+    let waitTimer = null;
+    function holdWords() {
+        clearTimeout(waitTimer);
+        $('scene-caption').classList.add('is-waiting');
+        voiceNote('Getting the voice ready…');
+        waitTimer = setTimeout(() => {
+            showWords();
+            voiceNote('The voice is taking a little longer. Start reading; it will join in.');
+        }, VOICE_WAIT_MS);
+    }
+    function showWords() {
+        clearTimeout(waitTimer);
+        $('scene-caption').classList.remove('is-waiting');
     }
 
     // Moving on before a clip has started also rejects play(); that is not a broken voice.
@@ -148,13 +168,14 @@
     }
 
     function voiceFailed() {
+        showWords();
         voiceNote("The voice isn't working right now. Read the words, then press Next.");
         lightWords(1);
         afterAudio = null;
     }
 
     audio.addEventListener('error', () => { if (!$('scene-view').hidden) voiceFailed(); });
-    audio.addEventListener('playing', () => voiceNote(''));
+    audio.addEventListener('playing', () => { showWords(); voiceNote(''); });
     audio.addEventListener('timeupdate', () => {
         if ($('scene-view').hidden || !audio.duration || !partSpans[part]) return;
         const [start, size] = partSpans[part];

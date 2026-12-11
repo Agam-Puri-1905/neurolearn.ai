@@ -109,6 +109,27 @@ def test_two_requests_at_once_make_the_clip_only_once(monkeypatch, tmp_path):
     assert calls == ["Hello"] and [f.suffix for f in tmp_path.iterdir()] == [".mp3"]
 
 
+def test_a_waiting_student_goes_before_background_preparation(monkeypatch, tmp_path):
+    # Regression: preparing the rest of the lesson kept the voice busy, so the scene on screen waited behind it.
+    import threading
+    import time
+    made = []
+
+    def slow(text, speed):
+        time.sleep(0.15)
+        made.append(text)
+        return b"mp3"
+    monkeypatch.setattr(voice, "CACHE_DIR", tmp_path)
+    monkeypatch.setattr(voice, "kokoro_ready", lambda: False)
+    monkeypatch.setattr(voice, "_speak_edge", slow)
+    later = threading.Thread(target=lambda: [voice.speak(f"Later {i}", background=True) for i in range(6)])
+    later.start()
+    time.sleep(0.05)                                   # background is making "Later 0"
+    voice.speak("Now, please")
+    later.join()
+    assert made.index("Now, please") == 1               # straight after the clip already being made
+
+
 def test_voice_falls_back_to_edge_when_kokoro_fails(monkeypatch, tmp_path):
     monkeypatch.setattr(voice, "CACHE_DIR", tmp_path)
     monkeypatch.setattr(voice, "kokoro_ready", lambda: True)
@@ -145,7 +166,8 @@ FIRST, SECOND = SAY.split(". ")[0] + ".", SAY.split(". ")[1]
 def test_voices_are_prepared_sentence_by_sentence_in_order(monkeypatch):
     import threading
     spoken, done = [], threading.Event()
-    monkeypatch.setattr(app_module, "speak", lambda text, speed: spoken.append(text) or (len(spoken) == 5 and done.set()))
+    monkeypatch.setattr(app_module, "speak", lambda text, speed, background: background and (
+        spoken.append(text) or (len(spoken) == 5 and done.set())))
     scenes = scenes_module.clean_scenes(raw_scenes(count=4, checks=1), allowed=["sun"])["scenes"]
     app_module._prepare_voices(scenes, 1.0)
     assert done.wait(5) and spoken[:5] == [FIRST, SECOND, FIRST, SECOND, "Leaves catch the sunlight."]
@@ -340,12 +362,34 @@ def test_pressing_next_quickly_does_not_say_the_voice_is_broken(scene_browser, m
     monkeypatch.setattr(app_module, "speak", lambda text, speed: time.sleep(0.6) or silent_wav(5))
     page.goto(url)
     page.get_by_role("button", name="Start the lesson").click()
-    assert "getting ready" in page.inner_text("#scene-voice-note")
+    assert "Getting the voice ready" in page.inner_text("#scene-voice-note")
     page.get_by_role("button", name="Next").click()
     page.wait_for_timeout(200)
     assert "isn't working" not in page.inner_text("#scene-view")
     page.wait_for_selector("#scene-voice-note", state="hidden")                 # playing now
     assert page.inner_text("#scene-heading") == "Idea 1" and not errors
+
+
+def test_words_wait_for_the_voice_so_both_start_together(scene_browser, monkeypatch):
+    # Owner's report: the words showed first and the voice came later, so students read ahead and skipped on.
+    import time
+    page, url, errors = scene_browser
+    monkeypatch.setattr(app_module, "speak", lambda text, speed: time.sleep(0.8) or silent_wav(2))
+    page.goto(url)
+    page.get_by_role("button", name="Start the lesson").click()
+    assert "is-waiting" in page.get_attribute("#scene-caption", "class")
+    page.wait_for_selector("#scene-voice-note", state="hidden")                 # the voice is playing
+    assert "is-waiting" not in page.get_attribute("#scene-caption", "class") and not errors
+
+
+def test_words_show_anyway_when_the_voice_is_slow(scene_browser, monkeypatch):
+    import time
+    page, url, errors = scene_browser
+    monkeypatch.setattr(app_module, "speak", lambda text, speed: time.sleep(6) or silent_wav(1))
+    page.goto(url)
+    page.get_by_role("button", name="Start the lesson").click()
+    page.wait_for_function("!document.querySelector('#scene-caption').classList.contains('is-waiting')", timeout=6000)
+    assert "Start reading" in page.inner_text("#scene-voice-note") and not errors
 
 
 def test_picture_lesson_in_a_real_browser(scene_browser):

@@ -102,6 +102,9 @@
 .scene-heading { font-size: 1.5rem; font-weight: 700; line-height: 1.3; margin-bottom: 0.75rem; outline: none; }
 .scene-caption { font-size: 1.2rem; line-height: 1.7; }
 .scene-caption .w { border-radius: 4px; padding: 0 1px; }
+/* Words keep their space while waiting for the voice, so nothing jumps when they appear */
+.scene-caption.is-waiting .w { opacity: 0; }
+.scene-caption .w { transition: opacity 200ms ease-out; }
 .scene-caption .w.said { color: var(--ink); }
 .scene-caption .w.ahead { color: var(--ink-2); }
 .scene-caption .w.now { background: var(--brand-sun); color: var(--on-bright); box-shadow: 0 0 0 2px var(--brand-sun); }

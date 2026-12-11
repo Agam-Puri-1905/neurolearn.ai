@@ -22,7 +22,33 @@ FALLBACK_EDGE_VOICE = "en-IN-NeerjaExpressiveNeural"
 MAX_CHARS = 1500
 
 _kokoro = None
-_making = threading.Lock()  # one clip at a time: one model, and nobody makes a clip twice
+
+# One clip at a time (one model), and a student who is waiting always goes before background preparation.
+# Without this, preparing the rest of the lesson kept the voice busy while the student sat waiting.
+_turn = threading.Condition()
+_busy = False
+_waiting_students = 0
+
+
+def _take_turn(background):
+    global _busy, _waiting_students
+    with _turn:
+        if not background:
+            _waiting_students += 1
+        try:
+            while _busy or (background and _waiting_students):
+                _turn.wait()
+        finally:
+            if not background:
+                _waiting_students -= 1
+        _busy = True
+
+
+def _end_turn():
+    global _busy
+    with _turn:
+        _busy = False
+        _turn.notify_all()
 
 
 def kokoro_voice():
@@ -44,8 +70,11 @@ def _kokoro_engine():
 def warm_up():
     """Load the voice model ahead of time (about 3 seconds), so the first sentence isn't held up by it."""
     if kokoro_ready() and _kokoro is None:
-        with _making:
+        _take_turn(background=False)
+        try:
             _kokoro_engine()
+        finally:
+            _end_turn()
 
 
 def _speak_kokoro(text, speed):
@@ -72,8 +101,9 @@ def _speak_edge(text, speed):
     return asyncio.run(run())
 
 
-def speak(text, speed=1.0):
-    """MP3 bytes for the text. Raises ValueError for empty text; other errors mean no voice is available."""
+def speak(text, speed=1.0, background=False):
+    """MP3 bytes for the text. Raises ValueError for empty text; other errors mean no voice is available.
+    background=True (preparing ahead) waits while any student is waiting for a clip."""
     text = " ".join((text or "").split())[:MAX_CHARS]
     if not text:
         raise ValueError("nothing to say")
@@ -84,7 +114,8 @@ def speak(text, speed=1.0):
     cached = CACHE_DIR / f"{key}.mp3"
     if cached.exists():
         return cached.read_bytes()
-    with _making:
+    _take_turn(background)
+    try:
         if cached.exists():  # made while we waited
             return cached.read_bytes()
         audio = _make(engine, text, speed)
@@ -93,6 +124,8 @@ def speak(text, speed=1.0):
         half_written.write_bytes(audio)
         half_written.replace(cached)
         return audio
+    finally:
+        _end_turn()
 
 
 def _make(engine, text, speed):
