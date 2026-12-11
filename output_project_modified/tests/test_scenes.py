@@ -91,6 +91,24 @@ def test_voice_is_cached_so_each_scene_is_spoken_once(monkeypatch, tmp_path):
     assert calls == ["Hello there"]
 
 
+def test_two_requests_at_once_make_the_clip_only_once(monkeypatch, tmp_path):
+    import threading
+    import time
+    calls = []
+
+    def slow(text, speed):
+        calls.append(text)
+        time.sleep(0.2)
+        return b"mp3"
+    monkeypatch.setattr(voice, "CACHE_DIR", tmp_path)
+    monkeypatch.setattr(voice, "kokoro_ready", lambda: False)
+    monkeypatch.setattr(voice, "_speak_edge", slow)
+    threads = [threading.Thread(target=voice.speak, args=("Hello",)) for _ in range(3)]
+    [t.start() for t in threads]
+    [t.join() for t in threads]
+    assert calls == ["Hello"] and [f.suffix for f in tmp_path.iterdir()] == [".mp3"]
+
+
 def test_voice_falls_back_to_edge_when_kokoro_fails(monkeypatch, tmp_path):
     monkeypatch.setattr(voice, "CACHE_DIR", tmp_path)
     monkeypatch.setattr(voice, "kokoro_ready", lambda: True)
@@ -216,9 +234,9 @@ def test_profile_form_saves_the_experience_choice(client, outbox):
 
 # ---- real browser ----
 
-def test_picture_lesson_in_a_real_browser(lesson):
+@pytest.fixture
+def scene_browser(lesson):
     pytest.importorskip("playwright.sync_api")
-    from test_game_browser import fits_phone
     import threading
     from playwright import sync_api
     from werkzeug.serving import make_server
@@ -228,32 +246,75 @@ def test_picture_lesson_in_a_real_browser(lesson):
     try:
         with sync_api.sync_playwright() as p:
             try:
-                browser = p.chromium.launch()
+                browser = p.chromium.launch(args=["--autoplay-policy=no-user-gesture-required"])
             except Exception as error:
                 pytest.skip(f"No Playwright browser: {type(error).__name__}")
             context = browser.new_context(viewport={"width": 360, "height": 740}, has_touch=True)
-            cookie = client.get_cookie("session")
-            context.add_cookies([{"name": "session", "value": cookie.value, "domain": "127.0.0.1", "path": "/"}])
+            context.add_cookies([{"name": "session", "value": client.get_cookie("session").value, "domain": "127.0.0.1", "path": "/"}])
             page = context.new_page()
             errors = []
             page.on("pageerror", lambda e: errors.append(str(e)))
-            page.goto(f"http://127.0.0.1:{server.server_port}/scenes/1")
-            page.get_by_role("button", name="Start the lesson").click()
-            # Regression: layout styles once overrode "hidden", so every panel showed at once.
-            visible = page.evaluate("""['scene-loading','scene-error','scene-start','scene-view','scene-check','scene-done']
-                .filter(id => getComputedStyle(document.getElementById(id)).display !== 'none')""")
-            assert visible == ["scene-view"] and page.is_visible("#scene-controls")
-            assert page.inner_text("#scene-heading") == "Idea 0" and page.locator("#scene-pictures img").count() == 2
-            assert page.locator("#scene-caption .w").count() == len(SAY.split())
-            page.get_by_role("button", name="Next").click()           # scene 2
-            page.get_by_role("button", name="Next").click()           # its question
-            page.wait_for_selector("#scene-check:not([hidden])")
-            assert not page.is_visible("#scene-controls") and not page.is_visible("#scene-view")
-            page.get_by_role("button", name="Rocks").click()
-            assert "Not quite" in page.inner_text("#check-feedback")
-            page.get_by_role("button", name="Next scene").click()
-            assert page.inner_text("#scene-heading") == "Idea 2"
-            assert fits_phone(page) and not errors
+            yield page, f"http://127.0.0.1:{server.server_port}/scenes/1", errors
             browser.close()
     finally:
         server.shutdown()
+
+
+def silent_wav(seconds):
+    import io
+    import wave
+    out = io.BytesIO()
+    with wave.open(out, "wb") as w:
+        w.setnchannels(1)
+        w.setsampwidth(2)
+        w.setframerate(8000)
+        w.writeframes(b"\0\0" * int(8000 * seconds))
+    return out.getvalue()
+
+
+def test_scenes_move_on_when_the_voice_ends_and_stop_at_the_question(scene_browser, monkeypatch):
+    page, url, errors = scene_browser
+    monkeypatch.setattr(app_module, "speak", lambda text, speed: silent_wav(1))
+    page.goto(url)
+    page.get_by_role("button", name="Start the lesson").click()
+    page.wait_for_function("document.querySelector('#scene-heading').textContent === 'Idea 1'")   # by itself
+    page.wait_for_selector("#scene-check:not([hidden])")
+    page.get_by_role("button", name="Leaves").click()
+    assert "that’s right" in page.inner_text("#check-feedback") and not errors
+
+
+def test_pressing_next_quickly_does_not_say_the_voice_is_broken(scene_browser, monkeypatch):
+    import time
+    page, url, errors = scene_browser
+    monkeypatch.setattr(app_module, "speak", lambda text, speed: time.sleep(0.6) or silent_wav(5))
+    page.goto(url)
+    page.get_by_role("button", name="Start the lesson").click()
+    assert "getting ready" in page.inner_text("#scene-voice-note")
+    page.get_by_role("button", name="Next").click()
+    page.wait_for_timeout(200)
+    assert "isn't working" not in page.inner_text("#scene-view")
+    page.wait_for_selector("#scene-voice-note", state="hidden")                 # playing now
+    assert page.inner_text("#scene-heading") == "Idea 1" and not errors
+
+
+def test_picture_lesson_in_a_real_browser(scene_browser):
+    from test_game_browser import fits_phone
+    page, url, errors = scene_browser
+    page.goto(url)
+    page.get_by_role("button", name="Start the lesson").click()
+    # Regression: layout styles once overrode "hidden", so every panel showed at once.
+    visible = page.evaluate("""['scene-loading','scene-error','scene-start','scene-view','scene-check','scene-done']
+        .filter(id => getComputedStyle(document.getElementById(id)).display !== 'none')""")
+    assert visible == ["scene-view"] and page.is_visible("#scene-controls")
+    assert page.inner_text("#scene-heading") == "Idea 0" and page.locator("#scene-pictures img").count() == 2
+    assert page.locator("#scene-caption .w").count() == len(SAY.split())
+    page.wait_for_function("document.querySelector('#scene-voice-note').textContent.includes(\"isn't working\")")
+    page.get_by_role("button", name="Next").click()           # scene 2
+    page.get_by_role("button", name="Next").click()           # its question
+    page.wait_for_selector("#scene-check:not([hidden])")
+    assert not page.is_visible("#scene-controls") and not page.is_visible("#scene-view")
+    page.get_by_role("button", name="Rocks").click()
+    assert "Not quite" in page.inner_text("#check-feedback")
+    page.get_by_role("button", name="Next scene").click()
+    assert page.inner_text("#scene-heading") == "Idea 2"
+    assert fits_phone(page) and not errors

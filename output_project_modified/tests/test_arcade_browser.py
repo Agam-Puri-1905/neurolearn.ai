@@ -12,11 +12,10 @@ ANSWERS = {"Q?": "a", "R?": "d"}
 
 
 def open_arcade(page, base, game, speed=None):
-    page.goto(f"{base}/game/1")
+    page.goto(f"{base}/game/1?game={game}")
     page.wait_for_selector("#game-settings")
     if speed:
         page.locator(f'input[name="game-speed"][value="{speed}"]').check(force=True)
-    page.locator(f'input[name="game-choice"][value="{game}"]').check(force=True)
     page.wait_for_function("document.querySelector('#game-title').textContent.length > 0")
 
 
@@ -27,11 +26,18 @@ def press_right_bubble(page):
     page.keyboard.press(str(number))
 
 
-def test_picker_offers_the_new_games(browser_page):
+def test_the_game_is_random_and_none_repeats_until_all_are_played(browser_page):
     page, base, errors = browser_page
     page.goto(f"{base}/game/1")
-    names = page.locator('input[name="game-choice"]').evaluate_all("els => els.map(e => e.dataset.title)")
-    assert names == ["Answer Slice", "Sort Catcher", "Memory Pairs"] and not errors   # the fake lesson has no own game
+    page.wait_for_function("window.practiceGame && practiceGame.choice")
+    assert page.locator('input[name="game-choice"]').count() == 0            # the student can't choose
+    ready = page.evaluate("Object.keys(gameList).sort()")
+    assert ready == ["catcher", "pairs", "rocket", "slice"]                  # the fake lesson has no own game
+    picks = page.evaluate("[practiceGame.choice, ...Array.from({length: 39}, () => practiceGame.pick())]")
+    for start in range(0, 40, 4):
+        assert sorted(picks[start:start + 4]) == ready
+    assert all(a != b for a, b in zip(picks, picks[1:])) and not errors
+    assert len({tuple(picks[i:i + 4]) for i in range(0, 40, 4)}) > 1         # and the order changes
 
 
 def test_answer_slice_with_number_keys_in_calm_speed(browser_page):
@@ -75,6 +81,7 @@ def test_swiping_across_a_bubble_slices_it(browser_page):
     question = page.inner_text("#slice-question")
     page.evaluate("document.querySelectorAll('.slice-bubble').forEach((b, i) => b.style.transform = `translate(${10 + i * 160}px, 120px)`)")
     target = next(b for b in page.locator(".slice-bubble").all() if b.inner_text().split("\n")[-1].strip() == ANSWERS[question])
+    target.scroll_into_view_if_needed()                                      # the mouse can't reach below the screen
     box = target.bounding_box()
     page.mouse.move(box["x"] - 5, box["y"] + box["height"] / 2)
     page.mouse.down()
@@ -154,3 +161,105 @@ def test_calm_speed_is_chosen_for_students_with_a_learning_need(client, fake_ai,
         s["learning_profile"] = {"has_adhd": True}
     page = client.get("/game/1").get_data(as_text=True)
     assert 'value="calm" class="sr-only peer" checked' in page
+
+
+# ---- Owl Rocket ----
+
+def wait_phase(page, phase):
+    page.wait_for_function(f"practiceGame.current?.phase === '{phase}'", timeout=20000)
+
+
+def launch(page, base, speed):
+    open_arcade(page, base, "rocket", speed=speed)
+    wait_phase(page, "ready")
+    page.get_by_role("button", name="Launch").click()
+
+
+def answer_key(page, right=True):
+    question = page.evaluate("practiceGame.current.queue[0]")
+    k = question["correct"] if right else next(i for i in range(len(question["options"])) if i != question["correct"])
+    return str(k + 1)
+
+
+def test_owl_rocket_from_launch_to_space(browser_page):
+    page, base, errors = browser_page
+    launch(page, base, "arcade")
+    wait_phase(page, "fly")
+    for left in (2, 1):
+        wait_phase(page, "ask")
+        assert page.evaluate("practiceGame.current.queue.length") == left
+        page.keyboard.press(answer_key(page))
+        page.wait_for_function("document.querySelector('#game-feedback').textContent.startsWith('Right!')")
+    page.wait_for_selector("#game-overlay:not([hidden])")
+    assert "The owl made it" in page.inner_text("#overlay-msg")
+    assert page.locator(".rocket-stage canvas").count() == 0                 # the engine is shut down
+    assert fits_phone(page) and not errors
+    page.get_by_role("button", name="Play another game").click()
+    assert page.evaluate("practiceGame.choice") and page.is_hidden("#game-overlay")
+
+
+def test_owl_rocket_tap_wrong_answer_explains_and_comes_back_once(browser_page):
+    page, base, errors = browser_page
+    launch(page, base, "calm")
+    wait_phase(page, "ask")
+    page.wait_for_timeout(700)                                               # cards have slid in
+    # Regression: on a phone the top bar once covered the question.
+    assert page.evaluate("""() => { const r = document.getElementById('rocket-question').getBoundingClientRect();
+        return document.elementFromPoint(r.left + 20, r.top + 10)?.id === 'rocket-question'; }""")
+    assert page.evaluate("document.querySelector('.rocket-stage').getBoundingClientRect().bottom <= innerHeight")
+    wrong = int(answer_key(page, right=False)) - 1
+    box = page.locator(".rocket-stage canvas").bounding_box()
+    page.touchscreen.tap(box["x"] + box["width"] * 0.7, box["y"] + 8 + 86 * wrong + 43)
+    wait_phase(page, "told")
+    said = page.inner_text("#game-feedback")
+    assert "Not quite" in said and "come back later" in said
+    assert page.evaluate("[practiceGame.current.queue.length, practiceGame.current.score >= 0]") == [2, True]
+    page.get_by_role("button", name="Next", exact=True).click()
+    wait_phase(page, "fly")
+    assert page.evaluate("practiceGame.current.pace.stormGap") == 0 and not errors     # no storm clouds in calm
+
+
+def test_owl_rocket_arrows_and_pause(browser_page):
+    page, base, errors = browser_page
+    launch(page, base, "calm")
+    page.get_by_role("button", name="Pause").click()
+    before = page.evaluate("practiceGame.current.flightLeft")
+    page.wait_for_timeout(500)
+    assert page.evaluate("practiceGame.current.flightLeft") == before
+    page.get_by_role("button", name="Play", exact=True).click()
+    wait_phase(page, "ask")
+    page.evaluate("document.activeElement.blur()")
+    page.keyboard.press("ArrowDown")
+    page.keyboard.press("ArrowDown")
+    assert page.evaluate("practiceGame.current.lane") == 1
+    page.keyboard.press("Enter")
+    wait_phase(page, "told")
+    assert not errors
+
+
+def test_owl_rocket_with_less_movement_has_no_flying(browser_page):
+    page, base, errors = browser_page
+    page.emulate_media(reduced_motion="reduce")
+    launch(page, base, "arcade")
+    wait_phase(page, "ask")                                                  # straight to the question
+    assert page.evaluate("practiceGame.current.cards.every(c => c.x < practiceGame.current.w / 2)")
+    page.keyboard.press(answer_key(page))
+    assert "Right!" in page.inner_text("#game-feedback") and not errors
+
+
+def test_owl_rocket_explains_when_the_engine_cannot_load(browser_page):
+    page, base, _ = browser_page
+    page.route("**/phaser.min.js", lambda route: route.abort())
+    page.goto(f"{base}/game/1?game=rocket")
+    page.get_by_role("button", name="Play another game").click()
+    assert page.is_visible("#game-board")
+
+
+def test_sound_is_on_except_for_calm_and_the_choice_is_kept(browser_page):
+    page, base, _ = browser_page
+    page.goto(f"{base}/game/1?game=pairs")
+    switch = page.locator("#game-sound")
+    assert switch.get_attribute("aria-checked") == "true"
+    switch.click()
+    page.reload()
+    assert switch.get_attribute("aria-checked") == "false"

@@ -62,7 +62,7 @@ def use_game(game_type):
 
 def open_game(page, base, game_type):
     use_game(game_type)
-    page.goto(f"{base}/game/1")
+    page.goto(f"{base}/game/1?game=chapter")
     page.wait_for_selector("#game-board > *")
 
 

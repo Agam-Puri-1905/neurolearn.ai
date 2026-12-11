@@ -22,7 +22,7 @@ FALLBACK_EDGE_VOICE = "en-IN-NeerjaExpressiveNeural"
 MAX_CHARS = 1500
 
 _kokoro = None
-_kokoro_lock = threading.Lock()
+_making = threading.Lock()  # one clip at a time: one model, and nobody makes a clip twice
 
 
 def kokoro_voice():
@@ -45,8 +45,7 @@ def _speak_kokoro(text, speed):
     import soundfile
     voice = kokoro_voice()
     lang = "en-gb" if voice.startswith("b") else "en-us"
-    with _kokoro_lock:  # one model, one clip at a time
-        samples, rate = _kokoro_engine().create(text, voice=voice, speed=speed, lang=lang)
+    samples, rate = _kokoro_engine().create(text, voice=voice, speed=speed, lang=lang)
     out = io.BytesIO()
     soundfile.write(out, samples, rate, format="MP3")
     return out.getvalue()
@@ -78,13 +77,22 @@ def speak(text, speed=1.0):
     cached = CACHE_DIR / f"{key}.mp3"
     if cached.exists():
         return cached.read_bytes()
+    with _making:
+        if cached.exists():  # made while we waited
+            return cached.read_bytes()
+        audio = _make(engine, text, speed)
+        CACHE_DIR.mkdir(exist_ok=True)
+        half_written = cached.with_suffix(".part")
+        half_written.write_bytes(audio)
+        half_written.replace(cached)
+        return audio
+
+
+def _make(engine, text, speed):
     try:
-        audio = _speak_kokoro(text, speed) if engine == "kokoro" else _speak_edge(text, speed)
+        return _speak_kokoro(text, speed) if engine == "kokoro" else _speak_edge(text, speed)
     except Exception as error:
         if engine != "kokoro":
             raise
         logger.warning("kokoro voice failed, using edge: %s", type(error).__name__)
-        audio = _speak_edge(text, speed)
-    CACHE_DIR.mkdir(exist_ok=True)
-    cached.write_bytes(audio)
-    return audio
+        return _speak_edge(text, speed)

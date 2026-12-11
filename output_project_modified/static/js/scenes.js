@@ -24,33 +24,14 @@
         $('scene-controls').hidden = id !== 'scene-view';
     }
 
-    // ---- Sound effects: soft tones made in the browser. Off in calm. ----
-    let ctx = null;
-    function tone(notes) {
+    // ---- Sound effects (tools/make_sounds.py). Off in calm. ----
+    function effect(name) {
         if (experience === 'calm') return;
-        try {
-            ctx = ctx || new (window.AudioContext || window.webkitAudioContext)();
-            notes.forEach(([freq, start, length]) => {
-                const osc = ctx.createOscillator();
-                const gain = ctx.createGain();
-                osc.type = 'triangle';
-                osc.frequency.value = freq;
-                const t = ctx.currentTime + start;
-                gain.gain.setValueAtTime(0.0001, t);
-                gain.gain.exponentialRampToValueAtTime(0.18, t + 0.02);
-                gain.gain.exponentialRampToValueAtTime(0.0001, t + length);
-                osc.connect(gain).connect(ctx.destination);
-                osc.start(t);
-                osc.stop(t + length + 0.05);
-            });
-        } catch (e) { /* no sound effects on this device; the words still show */ }
+        const clip = new Audio(`${page.dataset.soundBase}${name}.wav`);
+        clip.volume = 0.5;
+        clip.play().catch(() => { /* no sound effects on this device; the words still show */ });
     }
-    const sounds = {
-        right: () => tone([[523, 0, 0.18], [659, 0.1, 0.18], [784, 0.2, 0.3]]),
-        wrong: () => tone([[330, 0, 0.25], [294, 0.15, 0.3]]),
-        next: () => tone([[440, 0, 0.12]]),
-        done: () => tone([[523, 0, 0.2], [659, 0.15, 0.2], [784, 0.3, 0.2], [1047, 0.45, 0.45]]),
-    };
+    const sounds = { right: () => effect('right'), wrong: () => effect('wrong'), next: () => effect('star'), done: () => effect('win') };
 
     // ---- Loading ----
     async function load() {
@@ -114,7 +95,6 @@
 
         show('scene-view');
         $('scene-back').disabled = i === 0;
-        $('scene-voice-note').hidden = true;
         $('scene-heading').focus({ preventScroll: true });
         speak(`/api/scene-audio/${chapterId}/${i}`, () => sceneEnded());
         prefetch(i + 1);
@@ -129,17 +109,28 @@
         paused = false;
         setPlayLabel();
         audio.src = url;
-        audio.play().catch(() => voiceFailed());
+        voiceNote('The voice is getting ready…');
+        play();
+    }
+
+    // Moving on before a clip has started also rejects play(); that is not a broken voice.
+    function play() {
+        audio.play().catch((error) => { if (error.name !== 'AbortError') voiceFailed(); });
+    }
+
+    function voiceNote(text) {
+        $('scene-voice-note').textContent = text;
+        $('scene-voice-note').hidden = !text;
     }
 
     function voiceFailed() {
-        $('scene-voice-note').textContent = "The voice isn't working right now. Read the words, then press Next.";
-        $('scene-voice-note').hidden = false;
+        voiceNote("The voice isn't working right now. Read the words, then press Next.");
         lightWords(1);
         afterAudio = null;
     }
 
     audio.addEventListener('error', () => { if (!$('scene-view').hidden) voiceFailed(); });
+    audio.addEventListener('playing', () => voiceNote(''));
     audio.addEventListener('timeupdate', () => {
         if (!$('scene-view').hidden && audio.duration) lightWords(audio.currentTime / audio.duration);
     });
@@ -256,7 +247,7 @@
     $('scene-play').addEventListener('click', () => {
         if (paused) {
             paused = false;
-            if (audio.ended || !audio.src) playScene(index); else audio.play().catch(() => voiceFailed());
+            if (audio.ended || !audio.src) playScene(index); else play();
         } else {
             paused = true;
             audio.pause();

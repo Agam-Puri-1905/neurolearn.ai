@@ -35,7 +35,8 @@ NeuroLearn turns a chapter into short, calm lessons with a game and a quiz. It a
 
 **Practice games**
 
-- After each lesson, students choose a game:
+- After each lesson, NeuroLearn picks a game at random. Every game comes up once before any repeats:
+  - **Owl Rocket:** steer the owl, catch stars, then fly into the right answer;
   - the chapter's own game;
   - **Answer Slice:** tap or swipe the floating answer, or press keys 1 to 4;
   - **Sort Catcher:** steer a fact into the True or False basket;

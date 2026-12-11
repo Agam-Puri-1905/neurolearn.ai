@@ -7,15 +7,17 @@
     'concept_connect': 'Choose the matching meaning for each idea, then press "Check my answers".',
     'code_drop': 'Choose the correct piece of code.',
 } %}
+{# The student doesn't choose: arcade_games.js picks one at random. #}
 {% set games = [
-    ('chapter', chapter.game_title, 'fa-puzzle-piece', instructions.get(chapter.game_type, 'Follow the steps in the game.'), chapter.game_items|length > 0),
-    ('slice', 'Answer Slice', 'fa-hand-pointer', 'Answer bubbles float up. Slice or tap the one that answers the question. Keys 1 to 4 work too.', arcade.slice|length > 0),
-    ('catcher', 'Sort Catcher', 'fa-basket-shopping', 'A fact falls down. Steer it into the True or False basket with the arrow keys, by dragging, or by tapping a basket.', arcade.catcher|length > 0),
-    ('pairs', 'Memory Pairs', 'fa-clone', 'Turn over two cards at a time to find each idea and its answer.', arcade.pairs|length > 1),
+    ('rocket', 'Owl Rocket', 'Steer by dragging or with the up and down arrows. Fly into the right answer to climb from the meadow to space.', arcade.slice|length > 0),
+    ('chapter', chapter.game_title, instructions.get(chapter.game_type, 'Follow the steps in the game.'), chapter.game_items|length > 0),
+    ('slice', 'Answer Slice', 'Answer bubbles float up. Slice or tap the one that answers the question. Keys 1 to 4 work too.', arcade.slice|length > 0),
+    ('catcher', 'Sort Catcher', 'A fact falls down. Steer it into the True or False basket with the arrow keys, by dragging, or by tapping a basket.', arcade.catcher|length > 0),
+    ('pairs', 'Memory Pairs', 'Turn over two cards at a time to find each idea and its answer.', arcade.pairs|length > 1),
 ] %}
 {% block content %}
-<div class="max-w-5xl mx-auto pt-6 animate-slide-up">
-    <div class="flex flex-wrap items-center justify-between gap-3 mb-6">
+<div class="max-w-5xl mx-auto pt-2 md:pt-6 animate-slide-up">
+    <div class="flex flex-wrap items-center justify-between gap-3 mb-3 md:mb-6">
         <a href="/learn/{{ chapter.chapter_id }}" class="btn-secondary px-4 py-2">
             <i class="fas fa-arrow-left mr-2" aria-hidden="true"></i> Back to the lesson
         </a>
@@ -23,24 +25,27 @@
     </div>
 
     <section class="glass p-4 md:p-8 flex flex-col items-center">
-        <div class="mb-6 text-center">
-            <p class="text-ink-2 mb-1">Practice games</p>
-            <h1 class="text-2xl md:text-3xl font-bold font-heading">{{ chapter.title or chapter.game_title }}</h1>
+        <h1 class="text-ink-2 text-center mb-1">Practice game: {{ chapter.title or chapter.game_title }}</h1>
+
+        <div class="w-full max-w-2xl mb-4 text-center">
+            <h2 id="game-title" class="text-xl md:text-2xl font-bold font-heading mb-1">{{ chapter.game_title }}</h2>
+            <p id="game-instruction" class="text-ink-2">{{ instructions.get(chapter.game_type, 'Follow the steps in the game below.') }}</p>
         </div>
 
-        <form id="game-settings" class="w-full max-w-2xl mb-6" onsubmit="return false">
-            <fieldset class="mb-4">
-                <legend class="font-semibold mb-2">Choose a game</legend>
-                <div class="grid grid-cols-2 gap-3">
-                    {% for key, title, icon, how, ready in games if ready %}
-                    <label class="block cursor-pointer">
-                        <input type="radio" name="game-choice" value="{{ key }}" class="sr-only peer" {{ 'checked' if loop.first }}
-                               data-title="{{ title }}" data-how="{{ how }}">
-                        <span class="choice-card"><i class="fas {{ icon }} mr-2 text-primary" aria-hidden="true"></i><span class="font-semibold">{{ title }}</span></span>
-                    </label>
-                    {% endfor %}
-                </div>
-            </fieldset>
+        <div id="game-board" class="w-full max-w-2xl"></div>
+        <p id="game-feedback" class="w-full max-w-2xl mt-6 rounded-xl px-4 py-3 bg-info-soft" role="status" aria-live="polite" hidden></p>
+
+        <div id="game-overlay" class="w-full max-w-2xl text-center py-6" hidden>
+            <i class="fas fa-check-circle text-5xl text-success mb-4" aria-hidden="true"></i>
+            <h2 class="text-2xl md:text-3xl font-bold font-heading mb-2" id="overlay-title" tabindex="-1">Well done</h2>
+            <p class="text-ink-2 mb-8" id="overlay-msg">You finished the practice game. Next, a short quiz.</p>
+            <div class="flex flex-wrap justify-center gap-3">
+                <button type="button" id="play-again" class="btn-secondary px-6 py-3">Play another game</button>
+                <a href="/quiz/{{ chapter.chapter_id }}" class="btn-primary px-8 py-3">Go to the quiz <i class="fas fa-arrow-right ml-2" aria-hidden="true"></i></a>
+            </div>
+        </div>
+
+        <form id="game-settings" class="w-full max-w-2xl mt-6 pt-4 border-t border-line" onsubmit="return false">
             <div class="flex flex-wrap items-center gap-x-6 gap-y-3">
                 <fieldset class="flex items-center gap-2" id="speed-group">
                     <legend class="sr-only">Speed for moving games</legend>
@@ -56,24 +61,6 @@
                 </div>
             </div>
         </form>
-
-        <div class="w-full max-w-2xl mb-4 text-center">
-            <h2 id="game-title" class="text-xl md:text-2xl font-bold font-heading mb-1">{{ chapter.game_title }}</h2>
-            <p id="game-instruction" class="text-ink-2">{{ instructions.get(chapter.game_type, 'Follow the steps in the game below.') }}</p>
-        </div>
-
-        <div id="game-board" class="w-full max-w-2xl"></div>
-        <p id="game-feedback" class="w-full max-w-2xl mt-6 rounded-xl px-4 py-3 bg-info-soft" role="status" aria-live="polite" hidden></p>
-
-        <div id="game-overlay" class="w-full max-w-2xl text-center py-6" hidden>
-            <i class="fas fa-check-circle text-5xl text-success mb-4" aria-hidden="true"></i>
-            <h2 class="text-2xl md:text-3xl font-bold font-heading mb-2" id="overlay-title" tabindex="-1">Well done</h2>
-            <p class="text-ink-2 mb-8" id="overlay-msg">You finished the practice game. Next, a short quiz.</p>
-            <div class="flex flex-wrap justify-center gap-3">
-                <button type="button" id="play-again" class="btn-secondary px-6 py-3">Play again</button>
-                <a href="/quiz/{{ chapter.chapter_id }}" class="btn-primary px-8 py-3">Go to the quiz <i class="fas fa-arrow-right ml-2" aria-hidden="true"></i></a>
-            </div>
-        </div>
     </section>
 </div>
 
@@ -82,6 +69,13 @@
     window.gameData = {{ chapter.game_items|tojson }};
     window.gameType = "{{ chapter.game_type }}";
     window.arcadeData = {{ arcade|tojson }};
+    window.gameList = { {% for key, title, how, ready in games if ready %}{{ key|tojson }}: { title: {{ title|tojson }}, how: {{ how|tojson }} }, {% endfor %} };
+    window.gameSoundDefault = {{ sound_default|tojson }};
+    window.gameAssets = {
+        phaser: "{{ url_for('static', filename='vendor/phaser/phaser.min.js') }}",
+        pictures: "{{ url_for('static', filename='vendor/fluent-emoji/') }}",
+        sounds: "{{ url_for('static', filename='sounds/') }}",
+    };
 </script>
 {% endblock %}
 
@@ -90,4 +84,5 @@
 <script src="{{ url_for('static', filename='js/celebrate.js') }}"></script>
 <script src="{{ url_for('static', filename='js/game_engine.js') }}"></script>
 <script src="{{ url_for('static', filename='js/arcade_games.js') }}"></script>
+<script src="{{ url_for('static', filename='js/owl_rocket.js') }}"></script>
 {% endblock %}

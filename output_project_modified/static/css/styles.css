@@ -1218,3 +1218,16 @@ select option {
 .memory-card.is-correct { background: var(--success-soft); border-color: var(--success); }
 .memory-kind { font-size: 0.8rem; color: var(--ink-2); text-transform: uppercase; letter-spacing: 0.04em; }
 .reduce-motion .slice-bubble, .reduce-motion .memory-card { transition: none; }
+
+/* Owl Rocket (static/js/owl_rocket.js) */
+.rocket-question { font-family: Lexend, sans-serif; font-size: 1.2rem; font-weight: 600; line-height: 1.4; min-height: 3.4rem; margin-bottom: 0.75rem; }
+.rocket-stage { position: relative; width: 100%; border-radius: 1.25rem; overflow: hidden; border: 1px solid var(--border); touch-action: none; }
+.rocket-stage canvas { display: block; max-width: 100%; }
+.rocket-start { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); }
+
+/* On a phone the top bar scrolls away on the game page, so it never covers the question. */
+@media (max-width: 767px) {
+    body:has(#game-board) .site-nav { position: static; }
+    #game-board { scroll-margin-top: 0.5rem; }
+}
+@media (min-width: 768px) { #game-board { scroll-margin-top: 6.5rem; } }

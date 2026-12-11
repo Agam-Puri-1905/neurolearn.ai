@@ -84,7 +84,7 @@ pip install -r requirements-dev.txt
 python tools/get_voice_model.py                         # free lesson voice, once (about 350 MB)
 python tools/get_pictures.py                            # lesson pictures (already in the repo; re-run to refresh)
 python -m playwright install chromium-headless-shell     # browser for the game tests
-python -m pytest -q                                      # 411 tests
+python -m pytest -q                                      # about 480 tests
 python serve.py                                          # http://localhost:8000
 ```
 
@@ -185,9 +185,17 @@ Phase 7 (engagement), stage 1:
   - It also sets the default game speed: Lively means Arcade; Balanced and Calm mean Calm.
   - Calm scenes never move on by themselves.
 
+Phase 7, stage 2:
+- **Owl Rocket**, the first game built with a real game engine (Phaser 3.90, MIT licence, kept in `static/vendor/phaser`).
+  - Steer an owl on a rocket, catch stars, dodge storm clouds, then fly into the right answer.
+  - Each right answer climbs higher, from the meadow to space. A missed question comes back once later on.
+  - Calm speed has no storm clouds and no bonus bar, and waits for the student. "Less movement" skips the flying.
+- **The game is picked at random.** Students no longer choose. Every game comes up once before any repeats. `/game/<chapter>?game=rocket` (or `slice`, `catcher`, `pairs`, `chapter`) opens one directly.
+- **New game sounds**, made by `tools/make_sounds.py`. On by default, except for the Calm experience.
+- On phones the top bar scrolls away on the game page, so it never covers a question.
+
 ## 7. Known gaps (not yet built)
 
 - A lawyer's review of the privacy notice, [docs/PRIVACY_NOTES_FOR_LAWYER.md](docs/PRIVACY_NOTES_FOR_LAWYER.md) and the breach plan.
 - A contact email for privacy questions (`SUPPORT_EMAIL` in `.env`). Until it is set, the privacy notice says to ask the teacher.
 - Names and phone numbers in the breach plan's "Who does what" table.
-- On phones, the top bar takes a lot of space during games.

@@ -3,6 +3,7 @@
 {% block content %}
 <div class="scenes-page mx-auto max-w-3xl py-4" data-chapter-id="{{ chapter_id }}" data-experience="{{ experience }}"
      data-game-url="{{ url_for('game', chapter_id=chapter_id) }}" data-lesson-url="{{ url_for('learn', chapter_id=chapter_id) }}"
+     data-sound-base="{{ url_for('static', filename='sounds/') }}"
      data-picture-base="{{ url_for('static', filename='vendor/fluent-emoji/') }}">
     <div class="flex flex-wrap items-center justify-between gap-3 mb-3">
         <h1 class="text-xl md:text-2xl font-bold font-heading leading-snug">{{ title }}</h1>

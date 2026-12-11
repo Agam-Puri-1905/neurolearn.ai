@@ -839,7 +839,8 @@ def game(chapter_id):
     
     
     return render_template("game.html", chapter=chapter, arcade=arcade_game_data(chapter),
-                           calm_default=experience_for(session.get("learning_profile")) != "lively")
+                           calm_default=experience_for(session.get("learning_profile")) != "lively",
+                           sound_default=experience_for(session.get("learning_profile")) != "calm")
 
 
 ARCADE_MAX_ROUNDS = 8

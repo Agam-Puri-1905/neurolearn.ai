@@ -15,22 +15,21 @@ function lessMovement() {
         || window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 }
 
-// Short tones, only when the student turns Sound on.
-let audioCtx = null;
-function tone(good) {
-    if (localStorage.getItem('neurolearn_game_sound') !== 'on') return;
-    try {
-        audioCtx = audioCtx || new AudioContext();
-        const osc = audioCtx.createOscillator();
-        const gain = audioCtx.createGain();
-        osc.frequency.value = good ? 660 : 220;
-        gain.gain.setValueAtTime(0.08, audioCtx.currentTime);
-        gain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + 0.25);
-        osc.connect(gain).connect(audioCtx.destination);
-        osc.start();
-        osc.stop(audioCtx.currentTime + 0.25);
-    } catch (e) { /* no sound on this device: the words on screen say the same */ }
+// Sound is on unless the profile is Calm; the student's own choice on this device wins.
+function soundOn() {
+    const chosen = localStorage.getItem('neurolearn_sound_choice');
+    return chosen ? chosen === 'on' : Boolean(window.gameSoundDefault);
 }
+
+const soundFiles = {};
+function playSound(name) {
+    if (!soundOn() || !window.gameAssets) return;
+    soundFiles[name] = soundFiles[name] || new Audio(`${window.gameAssets.sounds}${name}.wav`);
+    const clip = soundFiles[name].cloneNode();   // a copy, so quick repeats overlap
+    clip.volume = 0.6;
+    clip.play().catch(() => { /* no sound on this device: the words on screen say the same */ });
+}
+function tone(good) { playSound(good ? 'right' : 'wrong'); }
 
 // Runs step(seconds) every frame until stopped. Pauses itself when the tab is hidden.
 class Mover {
@@ -444,33 +443,57 @@ const NeuroGames = {
         board.hidden = false;
         $('game-overlay').hidden = true;
         gameSay('');
-        const input = document.querySelector(`input[name="game-choice"][value="${choice}"]`);
-        $('game-title').textContent = input?.dataset.title || '';
-        $('game-instruction').textContent = input?.dataset.how || '';
+        this.choice = choice;
+        $('game-title').textContent = window.gameList[choice]?.title || '';
+        $('game-instruction').textContent = window.gameList[choice]?.how || '';
         const data = window.arcadeData || {};
         const make = {
             chapter: () => new PracticeGame(board, window.gameType, window.gameData),
+            rocket: () => new OwlRocket(board, data.slice || [], window.gameAssets),
             slice: () => new AnswerSlice(board, data.slice || []),
             catcher: () => new SortCatcher(board, data.catcher || []),
             pairs: () => new MemoryPairs(board, data.pairs || []),
         }[choice];
         this.current = make ? make() : null;
     },
-    chosen() { return document.querySelector('input[name="game-choice"]:checked')?.value || 'chapter'; },
+    // Random, but every game comes up once before any repeats, and never the same one twice in a row.
+    pick() {
+        const ready = Object.keys(window.gameList);
+        let seen = [];
+        try { seen = JSON.parse(localStorage.getItem('neurolearn_games_seen')) || []; } catch (e) { /* start again */ }
+        if (!Array.isArray(seen)) seen = [];
+        let left = ready.filter(g => !seen.includes(g));
+        if (!left.length) {
+            const last = seen[seen.length - 1];
+            seen = [];
+            left = ready.length > 1 ? ready.filter(g => g !== last) : ready;
+        }
+        const choice = left[Math.floor(Math.random() * left.length)];
+        localStorage.setItem('neurolearn_games_seen', JSON.stringify([...seen, choice]));
+        return choice;
+    },
+    another() { this.start(this.pick()); },
 };
 
 document.addEventListener('DOMContentLoaded', () => {
-    document.querySelectorAll('input[name="game-choice"], input[name="game-speed"]').forEach(input => {
-        input.addEventListener('change', () => NeuroGames.start(NeuroGames.chosen()));
+    document.querySelectorAll('input[name="game-speed"]').forEach(input => {
+        input.addEventListener('change', () => NeuroGames.start(NeuroGames.choice));
     });
     const sound = $('game-sound');
-    const setSound = (on) => {
-        sound.setAttribute('aria-checked', String(on));
-        localStorage.setItem('neurolearn_game_sound', on ? 'on' : 'off');
-    };
-    setSound(localStorage.getItem('neurolearn_game_sound') === 'on');
-    sound.addEventListener('click', () => setSound(sound.getAttribute('aria-checked') !== 'true'));
-    $('play-again').addEventListener('click', () => NeuroGames.start(NeuroGames.chosen()));
-    NeuroGames.start(NeuroGames.chosen());
+    const showSound = () => sound.setAttribute('aria-checked', String(soundOn()));
+    showSound();
+    sound.addEventListener('click', () => {
+        localStorage.setItem('neurolearn_sound_choice', soundOn() ? 'off' : 'on');
+        showSound();
+    });
+    $('play-again').addEventListener('click', () => NeuroGames.another());
     window.practiceGame = NeuroGames;
+    if (!Object.keys(window.gameList).length) {
+        $('game-title').textContent = 'No game for this chapter yet';
+        $('game-instruction').textContent = 'You can go straight to the quiz.';
+        return;
+    }
+    // /game/1?game=rocket opens one game directly, for teachers and for testing.
+    const asked = new URLSearchParams(location.search).get('game');
+    NeuroGames.start(asked in window.gameList ? asked : NeuroGames.pick());
 });
