@@ -83,13 +83,14 @@
 .scene-camera .emotion-camera-toggle { width: auto; padding: 0 1rem; }
 .scene-progress { display: flex; gap: 6px; margin-bottom: 0.5rem; }
 .scene-progress span { flex: 1; height: 8px; border-radius: 999px; background: var(--surface-2); border: 1px solid var(--border); }
-.scene-progress span.done { background: var(--primary); }
-.scene-progress span.now { background: var(--primary-soft); border-color: var(--primary); }
+.scene-progress span { height: 10px; }
+.scene-progress span.done { background: var(--brand-teal); border-color: var(--accent); }
+.scene-progress span.now { background: var(--brand-sun); border-color: var(--reward); }
 .scene-stage { position: relative; min-height: 26rem; padding: 1.5rem; border-radius: 1.25rem; border: 1px solid var(--border);
     background: var(--surface); overflow: hidden; }
 .scene-stage[data-tint="0"] { background: var(--primary-soft); }
 .scene-stage[data-tint="1"] { background: var(--reward-soft); }
-.scene-stage[data-tint="2"] { background: var(--success-soft); }
+.scene-stage[data-tint="2"] { background: var(--accent-soft); }
 .scene-stage[data-tint="3"] { background: var(--surface-2); }
 .scene-center { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1rem;
     min-height: 23rem; text-align: center; }
@@ -103,7 +104,7 @@
 .scene-caption .w { border-radius: 4px; padding: 0 1px; }
 .scene-caption .w.said { color: var(--ink); }
 .scene-caption .w.ahead { color: var(--ink-2); }
-.scene-caption .w.now { background: var(--reward-soft); color: var(--ink); box-shadow: 0 0 0 2px var(--reward); }
+.scene-caption .w.now { background: var(--brand-sun); color: var(--on-bright); box-shadow: 0 0 0 2px var(--brand-sun); }
 .scene-option { text-align: left; padding: 0.9rem 1rem; min-height: 52px; border-radius: 0.9rem; border: 2px solid var(--border);
     background: var(--surface); font-size: 1.1rem; font-weight: 600; color: var(--ink); }
 .scene-option:hover:not([disabled]) { border-color: var(--primary); }

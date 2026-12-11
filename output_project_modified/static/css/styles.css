@@ -1,7 +1,9 @@
 /* ════════════════════════════════════════════════════
-   NEUROLEARN — Calm Paper design system
-   Warm paper, ink text, deep teal for actions, amber only for rewards.
-   Every text colour below passes WCAG AA (4.5:1) on every background in its theme.
+   NEUROLEARN — Sunny Pop design system (chosen by the owner, December 2026)
+   Three brand colours: coral for actions, teal for progress and help, sunshine yellow for rewards.
+   Navy text on warm cream. The bright brand colours are used as fills with navy text on them
+   (5:1 or more); text-sized coral and teal use the deeper shades, so every text colour passes
+   WCAG AA (4.5:1). Calm students get softer brand colours and no background decoration.
    ════════════════════════════════════════════════════ */
 
 /* Fonts are served from this site (no third-party requests). SIL Open Font License, see /static/fonts/LICENSE.txt */
@@ -15,38 +17,48 @@
 /* ─── LIGHT (default) ─── */
 :root {
     /* Surfaces */
-    --paper: #FAF8F4;
+    --paper: #FFF8EE;
     --surface: #FFFFFF;
-    --surface-2: #F2EFE9;
-    --border: rgba(31, 41, 51, 0.12);
+    --surface-2: #FFEFD9;
+    --border: rgba(30, 42, 74, 0.14);
 
     /* Text */
-    --ink: #1F2933;
-    --ink-2: #52606D;
-    --ink-3: #5E6A75;
+    --ink: #1E2A4A;
+    --ink-2: #4A5573;
+    --ink-3: #566080;
 
-    /* Meaning. "-soft" is a pale background for the same meaning. */
-    --primary: #1F6F6B;
-    --primary-strong: #17524F;
-    --primary-soft: #E3F0EE;
+    /* The three brand colours, bright, for fills (buttons, bars, badges, pictures). Text on them is --on-bright. */
+    --brand-coral: #FF6B4A;
+    --brand-coral-strong: #FF8466;
+    --brand-teal: #14B8A6;
+    --brand-sun: #FFC93C;
+    --on-bright: #1E2A4A;
+
+    /* Meaning. "-soft" is a pale background for the same meaning. These are safe for text. */
+    --primary: #C2410C;
+    --primary-strong: #9A3412;
+    --primary-soft: #FFE6DC;
     --on-primary: #FFFFFF;
+    --accent: #0F766E;
+    --accent-soft: #DDF5F1;
     --reward: #8A5A00;
-    --reward-soft: #FBF1DC;
-    --success: #1E6B3A;
-    --success-soft: #E4F2E8;
+    --reward-soft: #FFF1C2;
+    --success: #1E7B3A;
+    --success-soft: #E3F6EA;
     --error: #B42318;
     --error-soft: #FDECEA;
-    --info: #1F5A8A;
-    --info-soft: #E6F0F8;
+    --info: #0F766E;
+    --info-soft: #DDF5F1;
 
     /* Same colours as "R G B" numbers, for Tailwind opacity classes like bg-primary/10 */
-    --rgb-primary: 31 111 107;
+    --rgb-primary: 194 65 12;
+    --rgb-accent: 15 118 110;
     --rgb-reward: 138 90 0;
-    --rgb-success: 30 107 58;
+    --rgb-success: 30 123 58;
     --rgb-error: 180 35 24;
-    --rgb-info: 31 90 138;
-    --rgb-ink: 31 41 51;
-    --rgb-paper: 250 248 244;
+    --rgb-info: 15 118 110;
+    --rgb-ink: 30 42 74;
+    --rgb-paper: 255 248 238;
 
     --font-ui: 'Atkinson Hyperlegible', system-ui, -apple-system, 'Segoe UI', sans-serif;
     --font-heading: 'Lexend', system-ui, -apple-system, 'Segoe UI', sans-serif;
@@ -76,10 +88,10 @@
     --text-muted: var(--ink-3);
     --indigo: var(--primary);
     --indigo-glow: var(--primary-soft);
-    --teal: var(--primary);
-    --teal-glow: var(--primary-soft);
+    --teal: var(--accent);
+    --teal-glow: var(--accent-soft);
     --violet: var(--primary);
-    --cyan: var(--primary);
+    --cyan: var(--accent);
     --lavender: var(--info);
     --coral: var(--error);
     --coral-glow: var(--error-soft);
@@ -94,39 +106,65 @@
 
 /* ─── DARK ─── */
 [data-theme="dark"] {
-    --paper: #171B1F;
-    --surface: #1F252B;
-    --surface-2: #262D34;
-    --border: rgba(230, 225, 217, 0.14);
+    --paper: #141B2E;
+    --surface: #1C2540;
+    --surface-2: #243052;
+    --border: rgba(232, 236, 245, 0.16);
 
-    --ink: #E6E1D9;
-    --ink-2: #A9B1B9;
-    --ink-3: #949DA6;
+    --ink: #E8ECF5;
+    --ink-2: #AAB3C8;
+    --ink-3: #9AA4BC;
 
-    --primary: #6FC2BB;
-    --primary-strong: #8FD3CD;
-    --primary-soft: rgba(111, 194, 187, 0.14);
-    --on-primary: #0E1A19;
-    --reward: #E5B565;
-    --reward-soft: rgba(229, 181, 101, 0.14);
-    --success: #7BC896;
-    --success-soft: rgba(123, 200, 150, 0.14);
+    --brand-coral: #FF8A70;
+    --brand-coral-strong: #FFA48F;
+    --brand-teal: #5EEAD4;
+    --brand-sun: #FFD166;
+    --on-bright: #141B2E;
+
+    --primary: #FF8A70;
+    --primary-strong: #FFA48F;
+    --primary-soft: rgba(255, 138, 112, 0.16);
+    --on-primary: #141B2E;
+    --accent: #5EEAD4;
+    --accent-soft: rgba(94, 234, 212, 0.14);
+    --reward: #FFD166;
+    --reward-soft: rgba(255, 209, 102, 0.14);
+    --success: #7BD69A;
+    --success-soft: rgba(123, 214, 154, 0.14);
     --error: #FDA29B;
     --error-soft: rgba(253, 162, 155, 0.14);
-    --info: #8DB8E0;
-    --info-soft: rgba(141, 184, 224, 0.14);
+    --info: #5EEAD4;
+    --info-soft: rgba(94, 234, 212, 0.14);
 
-    --rgb-primary: 111 194 187;
-    --rgb-reward: 229 181 101;
-    --rgb-success: 123 200 150;
+    --rgb-primary: 255 138 112;
+    --rgb-accent: 94 234 212;
+    --rgb-reward: 255 209 102;
+    --rgb-success: 123 214 154;
     --rgb-error: 253 162 155;
-    --rgb-info: 141 184 224;
-    --rgb-ink: 230 225 217;
-    --rgb-paper: 23 27 31;
+    --rgb-info: 94 234 212;
+    --rgb-ink: 232 236 245;
+    --rgb-paper: 20 27 46;
 
     --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.3);
     --shadow-md: 0 4px 12px rgba(0, 0, 0, 0.35);
     --shadow-lg: 0 8px 24px rgba(0, 0, 0, 0.4);
+}
+
+/* ─── Calm experience (chosen on the learning profile): the same three colours, softer ─── */
+html[data-experience="calm"]:not([data-theme="dark"]) {
+    --brand-coral: #F7A48C;
+    --brand-coral-strong: #F9B5A1;
+    --brand-teal: #7FD1C7;
+    --brand-sun: #FFE08A;
+}
+
+/* ─── Lively and balanced: soft glows of the three colours behind the page. Calm keeps a plain page. ─── */
+html:not([data-experience="calm"]):not(.high-contrast) body {
+    background:
+        radial-gradient(38rem 28rem at 0% 0%, rgb(255 107 74 / 0.10), transparent 70%),
+        radial-gradient(34rem 26rem at 100% 12rem, rgb(20 184 166 / 0.10), transparent 70%),
+        radial-gradient(40rem 30rem at 50% 100%, rgb(255 201 60 / 0.14), transparent 70%),
+        var(--paper);
 }
 
 /* ─── Motion: off when the device asks for less, or when the student turns it off ─── */
@@ -180,12 +218,14 @@ body {
     box-shadow: var(--shadow-sm);
 }
 
+/* Main action: a bright coral "candy" button that sits on a darker edge and presses down when tapped */
 .btn-primary {
-    background: var(--indigo);
-    border: 1px solid var(--indigo);
+    background: var(--brand-coral);
+    border: 1px solid var(--brand-coral);
     border-radius: var(--radius-btn);
-    color: var(--on-primary);
-    font-weight: 600;
+    box-shadow: 0 4px 0 var(--primary);
+    color: var(--on-bright);
+    font-weight: 700;
     font-family: var(--font-heading);
     padding: 12px 28px;
     min-height: 44px;
@@ -199,9 +239,16 @@ body {
 }
 
 .btn-primary:hover {
-    background: var(--primary-strong);
-    border-color: var(--primary-strong);
+    background: var(--brand-coral-strong);
+    border-color: var(--brand-coral-strong);
 }
+
+/* "translate", not "transform", so buttons placed with a transform (like the game's Launch button) stay put */
+.btn-primary:active:not(:disabled), .btn-secondary:active:not(:disabled) {
+    translate: 0 2px;
+    box-shadow: 0 2px 0 var(--primary);
+}
+.btn-secondary:active:not(:disabled) { box-shadow: 0 1px 0 var(--accent); }
 
 .btn-primary:disabled {
     opacity: 0.55;
@@ -209,9 +256,10 @@ body {
 }
 
 .btn-secondary {
-    background: var(--bg-tertiary);
-    border: 1px solid var(--border-glass);
+    background: var(--surface);
+    border: 2px solid var(--brand-teal);
     border-radius: var(--radius-btn);
+    box-shadow: 0 3px 0 var(--accent);
     color: var(--ink);
     padding: 12px 28px;
     min-height: 44px;
@@ -227,8 +275,7 @@ body {
 }
 
 .btn-secondary:hover {
-    background: var(--surface);
-    border-color: var(--ink-3);
+    background: var(--accent-soft);
 }
 
 /* For actions that can't be undone: same shape as the other buttons, marked in the error colour and by its words */
@@ -327,6 +374,13 @@ h1, h2, h3, h4, h5 {
     --primary-strong: #A6EEE8;
     --primary-soft: rgba(127, 224, 216, 0.2);
     --on-primary: #000000;
+    --brand-coral: #FFB4A0;
+    --brand-coral-strong: #FFC9BA;
+    --brand-teal: #7FE0D8;
+    --brand-sun: #FFD27A;
+    --on-bright: #000000;
+    --accent: #7FE0D8;
+    --accent-soft: rgba(127, 224, 216, 0.2);
     --reward: #FFD27A;
     --success: #9BE5B4;
     --error: #FFB4AE;
@@ -405,11 +459,12 @@ select option {
     margin: 0.75rem; padding: 0.75rem 1.25rem;
     display: flex; align-items: center; justify-content: space-between; gap: 1rem; flex-wrap: wrap;
     background: var(--surface); border: 1px solid var(--border); border-radius: 14px;
+    border-bottom: 4px solid var(--brand-coral);
 }
 .site-logo { display: flex; align-items: center; gap: 0.5rem; font-family: var(--font-heading); font-weight: 700; font-size: 1.25rem; color: var(--ink); text-decoration: none; }
 .site-logo-mark {
-    width: 2rem; height: 2rem; border-radius: 8px; display: inline-flex; align-items: center; justify-content: center;
-    background: var(--primary); color: var(--on-primary); font-size: 0.9rem;
+    width: 2.5rem; height: 2.5rem; border-radius: 12px; display: inline-flex; align-items: center; justify-content: center;
+    background: var(--brand-sun);
 }
 .nav-link { color: var(--ink-2); font-size: 1rem; text-decoration: none; min-height: 44px; display: inline-flex; align-items: center; }
 .nav-link:hover { color: var(--ink); text-decoration: underline; }
@@ -420,7 +475,7 @@ select option {
     background: var(--surface-2); border: 1px solid var(--border); font-size: 0.875rem; color: var(--ink);
 }
 .nav-chip-label { color: var(--ink-3); font-size: 0.75rem; text-transform: uppercase; letter-spacing: 0.06em; }
-.nav-chip-reward { background: var(--reward-soft); color: var(--reward); border-color: transparent; }
+.nav-chip-reward { background: var(--brand-sun); color: var(--on-bright); border-color: transparent; }
 
 .flash-message {
     margin: 0 auto 1.5rem; max-width: 48rem; padding: 0.9rem 1.25rem; border-radius: var(--radius-btn);
@@ -435,7 +490,7 @@ select option {
     position: absolute; top: 0.2rem; left: 0.2rem; width: 1.2rem; height: 1.2rem; border-radius: 50%;
     background: var(--ink-3); transition: transform 150ms ease-out;
 }
-.setting-switch[aria-checked="true"] { background: var(--primary); border-color: var(--primary); }
+.setting-switch[aria-checked="true"] { background: var(--accent); border-color: var(--accent); }
 .setting-switch[aria-checked="true"] span { transform: translateX(1.25rem); background: var(--on-primary); }
 .text-size-btn { padding: 0 0.75rem; font-size: 0.9rem; }
 .text-size-btn[aria-pressed="true"] { background: var(--primary-soft); border-color: var(--primary); color: var(--ink); }

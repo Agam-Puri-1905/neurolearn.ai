@@ -39,7 +39,11 @@ LEARNING_KEYS = (
 @bp.app_context_processor
 def _template_globals():
     # today: max value for date-of-birth fields. support_email: shown to parents for data requests.
-    return {"today": date.today().isoformat(), "support_email": os.getenv("SUPPORT_EMAIL")}
+    # page_experience: lively, balanced or calm for a signed-in student (sets how bright the page is); lively otherwise.
+    from utils.scenes import experience_for   # here, not at the top: utils.scenes loads the AI module
+    page_experience = experience_for(session.get("learning_profile")) if session.get("learner_id") else "lively"
+    return {"today": date.today().isoformat(), "support_email": os.getenv("SUPPORT_EMAIL"),
+            "page_experience": page_experience}
 
 
 # --- Helpers ---

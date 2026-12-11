@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="en" data-theme="light">
+<html lang="en" data-theme="light" data-experience="{{ page_experience }}">
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
@@ -57,7 +57,7 @@
 
     <nav class="site-nav" aria-label="Main">
         <a href="/" class="site-logo" id="nav-logo">
-            <span class="site-logo-mark" aria-hidden="true"><i class="fas fa-leaf"></i></span>
+            <span class="site-logo-mark" aria-hidden="true"><img src="{{ url_for('static', filename='vendor/fluent-emoji/owl.svg') }}" alt="" width="28" height="28"></span>
             <span>NeuroLearn</span>
         </a>
 
