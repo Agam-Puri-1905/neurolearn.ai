@@ -392,6 +392,69 @@ def test_words_show_anyway_when_the_voice_is_slow(scene_browser, monkeypatch):
     assert "Start reading" in page.inner_text("#scene-voice-note") and not errors
 
 
+def test_owl_walks_on_talks_and_pictures_pop_in_with_the_voice(scene_browser, monkeypatch):
+    page, url, errors = scene_browser
+    monkeypatch.setattr(app_module, "speak", lambda text, speed: silent_wav(1.2))
+    page.goto(url)
+    assert page.get_attribute("#start-owl", "aria-hidden") == "true"                # decoration only
+    page.get_by_role("button", name="Start the lesson").click()
+    assert "is-walking" in page.get_attribute("#stage-owl", "class")
+    later = "document.querySelectorAll('#scene-pictures img')[1].classList.contains('is-later')"
+    assert page.evaluate(later)                                                       # second picture waits
+    page.wait_for_function("document.querySelector('#stage-owl').classList.contains('is-talking')")
+    page.wait_for_function(f"!({later})", timeout=5000)                               # shown with sentence 2
+    page.get_by_role("button", name="Pause").click()
+    assert "is-paused" in page.get_attribute(".scenes-page", "class")
+    assert "is-talking" not in page.get_attribute("#stage-owl", "class") and not errors
+
+
+def test_owl_steps_in_when_the_student_drifts_off(scene_browser, monkeypatch):
+    page, url, errors = scene_browser
+    monkeypatch.setattr(app_module, "speak", lambda text, speed: silent_wav(3))
+    page.goto(url)
+    page.get_by_role("button", name="Start the lesson").click()
+    page.evaluate("neuroNudge('bored')")                                              # scene 1 has no question
+    assert "Still with me" in page.inner_text("#stage-say")
+    assert page.get_attribute("#scene-play", "aria-pressed") == "true"                # paused
+    page.evaluate("neuroNudge('bored')")                                              # once a scene only
+    page.get_by_role("button", name="Play", exact=True).click()
+    assert page.is_hidden("#stage-say")
+    page.get_by_role("button", name="Next").click()                                   # scene 2 has a question
+    page.evaluate("neuroNudge('distracted')")
+    assert "Still with me? Quick question!" in page.inner_text("#check-intro")
+    # Regression: on a phone the top bar covered the owl and the question.
+    assert page.evaluate("""() => { const r = document.getElementById('check-question').getBoundingClientRect();
+        return document.elementFromPoint(r.left + 10, r.top + 5)?.id === 'check-question'; }""")
+    page.get_by_role("button", name="Leaves").click()
+    page.get_by_role("button", name="Back to the scene").click()                      # the scene goes on
+    assert page.is_visible("#scene-view") and page.inner_text("#scene-heading") == "Idea 1"
+    page.get_by_role("button", name="Next").click()                                   # already answered: moves on
+    assert page.inner_text("#scene-heading") == "Idea 2" and not errors
+
+
+def test_owl_only_reassures_a_stressed_student(scene_browser, monkeypatch):
+    page, url, errors = scene_browser
+    monkeypatch.setattr(app_module, "speak", lambda text, speed: silent_wav(3))
+    page.goto(url)
+    page.get_by_role("button", name="Start the lesson").click()
+    page.evaluate("neuroNudge('anxious')")
+    assert "no rush" in page.inner_text("#stage-say")
+    assert page.get_attribute("#scene-play", "aria-pressed") == "false" and not errors   # nothing stops
+
+
+def test_calm_owl_does_not_walk(scene_browser, lesson):
+    client, _, _ = lesson
+    page, url, errors = scene_browser
+    with client.session_transaction() as s:
+        s["learning_profile"] = {**(s.get("learning_profile") or {}), "experience": "calm"}
+    page.context.clear_cookies()
+    page.context.add_cookies([{"name": "session", "value": client.get_cookie("session").value, "domain": "127.0.0.1", "path": "/"}])
+    page.goto(url)
+    page.get_by_role("button", name="Start the lesson").click()
+    assert "is-walking" not in page.get_attribute("#stage-owl", "class")
+    assert "is-off" not in page.get_attribute("#stage-owl", "class") and not errors
+
+
 def test_picture_lesson_in_a_real_browser(scene_browser):
     from test_game_browser import fits_phone
     page, url, errors = scene_browser

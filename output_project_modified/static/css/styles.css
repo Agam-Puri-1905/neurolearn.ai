@@ -1280,9 +1280,64 @@ select option {
 .rocket-stage canvas { display: block; max-width: 100%; }
 .rocket-start { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); }
 
-/* On a phone the top bar scrolls away on the game page, so it never covers the question. */
+/* On a phone the top bar is tall (it wraps), so it scrolls away with the page instead of staying on top:
+   otherwise it covers questions and anything the page scrolls to. */
 @media (max-width: 767px) {
-    body:has(#game-board) .site-nav { position: static; }
+    .site-nav { position: static; }
     #game-board { scroll-margin-top: 0.5rem; }
 }
 @media (min-width: 768px) { #game-board { scroll-margin-top: 6.5rem; } }
+
+/* ═══════════ THE OWL (templates/_owl.html) ═══════════
+   Moves only with transform and opacity. Talking, walking and bobbing stop when the voice stops or the
+   lesson is paused; calm keeps the owl standing still; "Less movement" stops everything (rules at the top). */
+.owl { display: inline-block; width: 96px; flex: none; line-height: 0; }
+.owl svg { width: 100%; height: auto; overflow: visible; }
+.owl-sm { width: 56px; }
+.owl-lg { width: 112px; }
+.owl .o-coral { fill: var(--brand-coral); }
+.owl .o-coral-d { fill: var(--primary); }
+.owl .o-teal { fill: var(--brand-teal); }
+.owl .o-sun { fill: var(--brand-sun); }
+.owl .o-sun-d { fill: var(--reward); }
+.owl .o-cream { fill: #FFF1DE; }
+.owl .o-white { fill: #FFFFFF; }
+.owl .o-ink { fill: #1E2A4A; }
+.owl .o-cheek { fill: #FF9C8A; opacity: 0.8; }
+.owl .o-feather { stroke: #FFC9B5; }
+
+.owl-body, .owl-wing, .owl-foot, .owl-beak-low, .owl-lids { transform-box: fill-box; }
+.owl-lids { transform-origin: center top; transform: scaleY(0); animation: owl-blink 5s infinite 1.5s; }
+.owl-wing-l { transform-origin: right top; }
+.owl-wing-r { transform-origin: left top; }
+.owl-beak-low { transform-origin: center top; }
+.owl-body { transform-origin: center bottom; }
+
+.owl.is-talking .owl-beak-low { animation: owl-talk 160ms ease-in-out infinite alternate; }
+.owl.is-walking .owl-body { animation: owl-bob 320ms ease-in-out infinite alternate; }
+.owl.is-walking .owl-foot-l { animation: owl-step 320ms ease-in-out infinite alternate; }
+.owl.is-walking .owl-foot-r { animation: owl-step 320ms ease-in-out infinite alternate-reverse; }
+.owl.is-waving .owl-wing-r { animation: owl-wave 300ms ease-in-out 4 alternate; }
+.owl.is-cheering .owl-body { animation: owl-hop 420ms ease-out 2; }
+.owl.is-cheering .owl-wing-l { transform: rotate(40deg); }
+.owl.is-cheering .owl-wing-r { transform: rotate(-40deg); }
+.owl.is-thinking .owl-body { transform: rotate(-8deg); }
+.owl.is-thinking .owl-pupil { transform: translate(-3px, -3px); }
+.owl-wing, .owl-body, .owl-pupil { transition: transform 200ms ease-out; }
+
+@keyframes owl-blink { 0%, 94%, 100% { transform: scaleY(0); } 97% { transform: scaleY(1); } }
+@keyframes owl-talk { from { transform: translateY(0) scaleY(0.6); } to { transform: translateY(2px) scaleY(1.25); } }
+@keyframes owl-bob { from { transform: translateY(0) rotate(-3deg); } to { transform: translateY(-4px) rotate(3deg); } }
+@keyframes owl-step { from { transform: translateY(0); } to { transform: translateY(-5px); } }
+@keyframes owl-wave { from { transform: rotate(0); } to { transform: rotate(-55deg); } }
+@keyframes owl-hop { 0%, 100% { transform: translateY(0); } 45% { transform: translateY(-14px) scale(1.04); } }
+
+/* Calm: the owl still talks and blinks, but doesn't walk, wave or hop */
+html[data-experience="calm"] .owl .owl-body, html[data-experience="calm"] .owl .owl-foot,
+html[data-experience="calm"] .owl .owl-wing { animation: none !important; }
+
+/* Speech bubble next to the owl */
+.owl-bubble { position: relative; background: var(--surface); color: var(--ink); border: 2px solid var(--brand-teal);
+    border-radius: 16px; padding: 0.6rem 0.9rem; font-weight: 700; font-family: var(--font-heading); box-shadow: 0 3px 0 var(--accent); }
+.owl-bubble::before { content: ""; position: absolute; left: -9px; top: 50%; width: 14px; height: 14px; margin-top: -7px;
+    background: var(--surface); border-left: 2px solid var(--brand-teal); border-bottom: 2px solid var(--brand-teal); transform: rotate(45deg); }

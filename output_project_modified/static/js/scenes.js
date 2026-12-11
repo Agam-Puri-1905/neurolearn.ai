@@ -1,4 +1,6 @@
-// Picture lesson: short narrated scenes, words lit up as they are spoken, a tap question after every two scenes.
+// Picture lesson: short narrated scenes played like a cartoon. The owl walks on and talks with the voice,
+// pictures pop in as the voice reaches them, words light up as they are spoken, and the owl pauses the lesson
+// for a tap question after every two scenes (or earlier, if the webcam sees the student drifting off).
 // Lively and balanced move on by themselves when a scene ends; calm always waits for "Next".
 (function () {
     const page = document.querySelector('.scenes-page');
@@ -74,13 +76,20 @@
         drawProgress();
         $('scene-stage').dataset.tint = String(i % 4);
         $('scene-pictures').innerHTML = '';
-        scene.pictures.forEach((name) => {
+        // The first picture is there from the start; the others pop in as the voice reaches them (revealPictures).
+        scene.pictures.forEach((name, n) => {
             const img = document.createElement('img');
             img.src = `${pictureBase}${encodeURIComponent(name)}.svg`;
             img.alt = '';
-            img.className = 'enter';
+            img.className = n === 0 ? 'enter' : 'is-later';
             $('scene-pictures').appendChild(img);
         });
+        sayOnStage('');
+        owlWalksOn();
+        const set = $('scene-set');
+        set.classList.remove('is-rolling');
+        void set.offsetWidth;
+        set.classList.add('is-rolling');
         $('scene-heading').textContent = scene.heading;
         $('scene-heading').classList.remove('enter');
         void $('scene-heading').offsetWidth;
@@ -121,10 +130,46 @@
     function playPart(k) {
         part = k;
         const sceneIndex = index;
+        revealPictures(k);
         speak(partUrl(sceneIndex, k), () => (k + 1 < parts.length ? playPart(k + 1) : sceneEnded()));
         // Ask for the next sentence now, so it is ready when this one ends.
         if (k + 1 < parts.length) prefetch(partUrl(sceneIndex, k + 1));
         else if (sceneIndex + 1 < scenes.length) prefetch(partUrl(sceneIndex + 1, 0));
+    }
+
+    // ---- The owl and the pictures: what makes the scene feel like a cartoon ----
+    const stageOwl = $('stage-owl');
+
+    function owl(element, mood) {
+        element.classList.remove('is-walking', 'is-talking', 'is-waving', 'is-cheering', 'is-thinking');
+        if (mood) element.classList.add(`is-${mood}`);
+    }
+
+    // The owl walks on from the left at the start of each scene (lively and balanced); calm: it is just there.
+    function owlWalksOn() {
+        owl(stageOwl, '');
+        if (experience === 'calm') { stageOwl.classList.remove('is-off'); return; }
+        stageOwl.classList.add('is-off');
+        void stageOwl.offsetWidth;
+        stageOwl.classList.remove('is-off');
+        owl(stageOwl, 'walking');
+        setTimeout(() => { if (stageOwl.classList.contains('is-walking')) owl(stageOwl, audio.paused || paused ? '' : 'talking'); }, 700);
+    }
+
+    // Sentence k shows picture k (the first is already there). Pictures left over all show by the last sentence.
+    function revealPictures(k) {
+        const pictures = [...$('scene-pictures').querySelectorAll('img')];
+        pictures.forEach((img, n) => {
+            if ((n <= k || k === parts.length - 1) && img.classList.contains('is-later')) {
+                img.classList.remove('is-later');
+                img.classList.add('enter');
+            }
+        });
+    }
+
+    function sayOnStage(text) {
+        $('stage-say').textContent = text;
+        $('stage-say').hidden = !text;
     }
 
     function prefetch(url) {
@@ -175,7 +220,15 @@
     }
 
     audio.addEventListener('error', () => { if (!$('scene-view').hidden) voiceFailed(); });
-    audio.addEventListener('playing', () => { showWords(); voiceNote(''); });
+    audio.addEventListener('playing', () => {
+        showWords();
+        voiceNote('');
+        if (!$('scene-view').hidden && !stageOwl.classList.contains('is-walking')) owl(stageOwl, 'talking');
+    });
+    // The owl's beak only moves while the voice is actually speaking.
+    ['pause', 'ended', 'waiting'].forEach((name) => audio.addEventListener(name, () => {
+        if (stageOwl.classList.contains('is-talking')) owl(stageOwl, '');
+    }));
     audio.addEventListener('timeupdate', () => {
         if ($('scene-view').hidden || !audio.duration || !partSpans[part]) return;
         const [start, size] = partSpans[part];
@@ -197,7 +250,7 @@
     }
 
     function sceneEnded() {
-        if (scenes[index].check) return showCheck();
+        if (scenes[index].check && !scenes[index].answered) return showCheck();
         if (experience === 'calm') return;  // calm waits for Next
         setTimeout(() => { if (!paused && !$('scene-view').hidden) goNext(); }, 900);
     }
@@ -211,12 +264,16 @@
     }
 
     // ---- Tap question ----
-    function showCheck() {
+    let earlyCheck = false;   // asked before the scene finished (the owl stepped in); afterwards the scene goes on
+    function showCheck(intro, early = false) {
+        earlyCheck = early;
         const check = scenes[index].check;
+        audio.pause();
         show('scene-check');
+        $('check-intro').textContent = intro || 'Pause! Quick question.';
         $('check-question').textContent = check.question;
         $('check-feedback').hidden = true;
-        $('check-owl').classList.remove('cheer');
+        owl($('check-owl'), 'waving');
         $('check-options').innerHTML = '';
         check.options.forEach((text, i) => {
             const button = document.createElement('button');
@@ -244,8 +301,9 @@
             else if (i === choice) { b.classList.add('wrong'); b.textContent = '✗ ' + check.options[i]; }
         });
         (good ? sounds.right : sounds.wrong)();
+        owl($('check-owl'), good ? 'cheering' : 'thinking');
+        $('check-intro').textContent = good ? 'Brilliant!' : "Let's look at that again.";
         if (good) {
-            $('check-owl').classList.add('cheer');
             if (experience === 'lively' && window.celebrate) window.celebrate({ particleCount: 60, spread: 70, origin: { y: 0.6 } });
         }
         const feedback = $('check-feedback');
@@ -265,9 +323,10 @@
         const next = document.createElement('button');
         next.type = 'button';
         next.className = 'btn-primary px-6 py-3 mt-3';
-        next.textContent = index + 1 < scenes.length ? 'Next scene' : 'Finish';
+        next.textContent = earlyCheck ? 'Back to the scene' : index + 1 < scenes.length ? 'Next scene' : 'Finish';
         next.addEventListener('click', () => {
             audio.pause();
+            if (earlyCheck) { earlyCheck = false; show('scene-view'); playPart(part); return; }
             if (index + 1 < scenes.length) playScene(index + 1); else finish();
         });
         feedback.appendChild(next);
@@ -282,6 +341,7 @@
         show('scene-done');
         $('done-score').textContent = asked ? `You got ${right} of ${asked} questions right.` : '';
         sounds.done();
+        owl($('done-owl'), 'cheering');
         if (experience !== 'calm' && window.celebrate) window.celebrate({ particleCount: 120, spread: 90, origin: { y: 0.6 } });
         $('done-heading').focus();
     }
@@ -290,14 +350,17 @@
     function setPlayLabel() {
         $('scene-play').textContent = paused ? 'Play' : 'Pause';
         $('scene-play').setAttribute('aria-pressed', String(paused));
+        page.classList.toggle('is-paused', paused);   // stops the bobbing pictures and the slow zoom too
     }
     $('scene-play').addEventListener('click', () => {
         if (paused) {
             paused = false;
+            sayOnStage('');
             if (audio.ended || !audio.src) playScene(index); else play();
         } else {
             paused = true;
             audio.pause();
+            owl(stageOwl, '');
         }
         setPlayLabel();
     });
@@ -318,8 +381,29 @@
 
     // The webcam, when a parent allowed it (the page only includes the camera box then).
     // It shows the student's own picture and records a mood word every 10 seconds; video never leaves the device.
+    // When the camera has read the same "not with it" mood for 30 seconds, the owl steps in, at most once a scene:
+    // bored or distracted: it pauses and asks this scene's question now (or asks "Still with me?");
+    // stressed or anxious: it only reassures, and nothing stops.
+    let nudgedScene = -1;
+    function nudge(mood) {
+        if ($('scene-view').hidden || nudgedScene === index) return;
+        nudgedScene = index;
+        if (mood === 'stressed' || mood === 'anxious') {
+            sayOnStage("Take your time. There's no rush.");
+            return;
+        }
+        const check = scenes[index].check;
+        if (check && !scenes[index].answered) { showCheck('Still with me? Quick question!', true); return; }
+        paused = true;
+        audio.pause();
+        setPlayLabel();
+        sayOnStage('Still with me? Press Play when you’re ready.');
+        owl(stageOwl, 'waving');
+    }
+    window.neuroNudge = nudge;   // for tests
+
     if ($('emotion-detector-container') && window.EmotionDetector && window.faceapi) {
-        new window.EmotionDetector({ chapterId }).init('#emotion-detector-container');
+        new window.EmotionDetector({ chapterId, onStateChange: (mood) => nudge(mood) }).init('#emotion-detector-container');
     }
 
     load();

@@ -204,6 +204,14 @@ Phase 7, stage 3 (owner feedback after trying the prototype):
 - **Owl Surf** (`static/js/owl_surf.js`, `?game=surf`): a second Phaser game. Tap to jump for fish (and over rocks
   in Arcade), then leap onto the right answer; each right answer moves the day from sunrise to night.
   It shares Owl Rocket's answer cards, scoring and retries.
+- **The owl mascot** (`templates/_owl.html`, an original drawing in the palette colours; styles in `styles.css`).
+  On the picture lesson it walks on, talks while the voice plays, waves, cheers a right answer and looks puzzled at
+  a wrong one. Pictures pop in sentence by sentence, and in Lively the scene zooms in slowly, like a cartoon.
+  Calm: the owl stands still. Pause and "Less movement" stop all of it.
+- **The owl steps in when the webcam sees a student drifting off** (the same mood for 30 seconds), at most once a scene:
+  bored or distracted pauses the lesson and asks this scene's question early (then goes back to the scene), or asks
+  "Still with me?"; stressed or anxious only gets "Take your time. There's no rush."
+- **Phone top bar** now scrolls away on every page (it used to cover questions).
 - On phones the top bar scrolls away on the game page, so it never covers a question.
 
 ## 7. Known gaps (not yet built)
