@@ -21,7 +21,7 @@ from security import init_security
 from utils import ocr
 from utils.ai_processor import extract_text_from_pdf, generate_syllabus, process_chapter, call_llm, model_setting
 from utils.tts_engine import generate_chapter_audio_stream, get_voice_for_language
-from utils.scenes import EXPERIENCES, experience_for, generate_scenes, sentences
+from utils.scenes import EXPERIENCES, SCENES_VERSION, experience_for, generate_scenes, sentences
 from utils.voice import speak
 from utils.voice import warm_up as warm_voice
 from utils.lesson_checks import LessonInvalid, clean_quiz, grade_quiz, true_false_from_quiz, xp_for_score
@@ -732,7 +732,8 @@ def api_scenes(chapter_id):
     chapter = json.loads(row["data_json"])
     experience = experience_for(session.get("learning_profile"))
     saved = chapter.get("scenes_data") if isinstance(chapter.get("scenes_data"), dict) else {}
-    if experience not in saved:
+    # Lessons saved before animated scenes (version 1) are made again once, in the new form.
+    if (saved.get(experience) or {}).get("version", 1) < SCENES_VERSION:
         try:
             saved[experience] = generate_scenes(chapter, experience)
         except Exception as error:

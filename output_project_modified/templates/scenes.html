@@ -1,5 +1,6 @@
 {% extends "base.html" %}
 {% block title %}{{ title }}: picture lesson | NeuroLearn{% endblock %}
+{% block head %}<link rel="stylesheet" href="{{ url_for('static', filename='css/scene_stage.css') }}">{% endblock %}
 {% block content %}
 <div class="scenes-page mx-auto max-w-3xl py-4" data-chapter-id="{{ chapter_id }}" data-experience="{{ experience }}"
      data-game-url="{{ url_for('game', chapter_id=chapter_id) }}" data-lesson-url="{{ url_for('learn', chapter_id=chapter_id) }}"
@@ -43,10 +44,14 @@
         </div>
 
         <div id="scene-view" hidden>
-            <!-- The "set": the owl walks on at the left, and the pictures pop in as the voice reaches them -->
-            <div id="scene-set" class="scene-set">
-                {% with owl_id="stage-owl", owl_class="stage-owl" %}{% include "_owl.html" %}{% endwith %}
-                <div id="scene-pictures" class="scene-pictures"></div>
+            <!-- The stage (scene_stage.js): a painted background, the pictures, labels and arrows, and Neo walking between them -->
+            <div id="scene-set" class="scene-set" data-bg="plain">
+                <div class="set-bg" aria-hidden="true"><span class="set-prop p1"></span><span class="set-prop p2"></span><span class="set-prop p3"></span></div>
+                <div id="set-world" class="set-world">
+                    <div id="scene-pictures" class="set-pictures"></div>
+                    <div id="set-arrows" class="set-arrows" aria-hidden="true"></div>
+                    {% with owl_id="stage-owl", owl_class="stage-owl" %}{% include "_owl.html" %}{% endwith %}
+                </div>
                 <p id="stage-say" class="owl-bubble stage-say" role="status" hidden></p>
             </div>
             <h2 id="scene-heading" class="scene-heading font-heading" tabindex="-1"></h2>
@@ -100,22 +105,9 @@
 .scene-progress span.now { background: var(--brand-sun); border-color: var(--reward); }
 .scene-stage { position: relative; min-height: 26rem; padding: 1.5rem; border-radius: 1.25rem; border: 1px solid var(--border);
     background: var(--surface); overflow: hidden; }
-.scene-stage[data-tint="0"] { background: var(--primary-soft); }
-.scene-stage[data-tint="1"] { background: var(--reward-soft); }
-.scene-stage[data-tint="2"] { background: var(--accent-soft); }
-.scene-stage[data-tint="3"] { background: var(--surface-2); }
 .scene-center { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1rem;
     min-height: 23rem; text-align: center; }
-.scene-set { position: relative; display: flex; align-items: flex-end; gap: 0.5rem; min-height: 9.5rem; margin-bottom: 1rem;
-    transform-origin: center bottom; }
-.stage-owl { width: clamp(72px, 20vw, 104px); transition: transform 700ms ease-out; }
-.stage-owl.is-off { transform: translateX(-140%); }
-.stage-say { position: absolute; left: clamp(80px, 22vw, 116px); top: 0; max-width: 70%; z-index: 2; }
-.scene-pictures { flex: 1; min-width: 0; display: flex; justify-content: center; align-items: flex-end; gap: 1rem; min-height: 9.5rem; }
-.scene-pictures img.is-later { opacity: 0; }
 .scene-trophy { width: 84px; height: 84px; }
-.scene-pictures img { width: clamp(64px, 19vw, 150px); height: auto; }
-.scene-pictures img:only-child { width: clamp(100px, 30vw, 190px); }
 .scene-heading { font-size: 1.5rem; font-weight: 700; line-height: 1.3; margin-bottom: 0.75rem; outline: none; }
 .scene-caption { font-size: 1.2rem; line-height: 1.7; }
 .scene-caption .w { border-radius: 4px; padding: 0 1px; }
@@ -139,18 +131,11 @@
 .scenes-page[data-experience="balanced"] .enter { animation: scene-rise 260ms ease-out both; }
 .scenes-page[data-experience="lively"] .enter:nth-child(2) { animation-delay: 120ms; }
 .scenes-page[data-experience="lively"] .enter:nth-child(3) { animation-delay: 240ms; }
-/* Lively: pictures bob gently after they pop in, and the camera slowly moves closer during a scene.
-   Both stop when the lesson is paused (is-paused) and with less movement. */
-.scenes-page[data-experience="lively"] .scene-pictures img.enter {
-    animation: scene-pop 420ms cubic-bezier(.2,.9,.3,1.25) both, picture-float 2.6s ease-in-out 420ms infinite alternate; }
-.scenes-page[data-experience="lively"] .scene-set.is-rolling { animation: set-zoom 30s linear forwards; }
-.scenes-page.is-paused *, .scenes-page.is-paused .scene-set { animation-play-state: paused !important; }
-@keyframes picture-float { from { transform: translateY(0); } to { transform: translateY(-6px); } }
-@keyframes set-zoom { from { transform: scale(1); } to { transform: scale(1.07); } }
+.scenes-page.is-paused * { animation-play-state: paused !important; }
 @keyframes scene-pop { from { opacity: 0; transform: scale(0.6) translateY(12px); } to { opacity: 1; transform: none; } }
 @keyframes scene-rise { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: none; } }
-@media (prefers-reduced-motion: reduce) { .scenes-page .enter, .scenes-page .scene-set { animation: none !important; } }
-html.reduce-motion .scenes-page .enter, html.reduce-motion .scenes-page .scene-set { animation: none !important; }
+@media (prefers-reduced-motion: reduce) { .scenes-page .enter { animation: none !important; } }
+html.reduce-motion .scenes-page .enter { animation: none !important; }
 @media (max-width: 480px) { .scene-stage { padding: 1rem; } .scene-caption { font-size: 1.1rem; } }
 </style>
 {% endblock %}
@@ -161,5 +146,6 @@ html.reduce-motion .scenes-page .enter, html.reduce-motion .scenes-page .scene-s
 <script src="{{ url_for('static', filename='vendor/face-api/face-api.min.js') }}"></script>
 <script src="{{ url_for('static', filename='js/emotion_detector.js') }}"></script>
 {% endif %}
+<script src="{{ url_for('static', filename='js/scene_stage.js') }}"></script>
 <script src="{{ url_for('static', filename='js/scenes.js') }}"></script>
 {% endblock %}

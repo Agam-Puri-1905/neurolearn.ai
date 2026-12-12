@@ -129,8 +129,10 @@ def _route(model):
     return "groq", model
 
 
-def call_llm(system_prompt, user_prompt, model=None, retries=5):
-    """Ask the AI service. Retries when busy, then tries the backup model once. Logs no lesson content."""
+def call_llm(system_prompt, user_prompt, model=None, retries=5, long_reply=False):
+    """Ask the AI service. Retries when busy, then tries the backup model once. Logs no lesson content.
+    long_reply: room for a long JSON answer (the default limit cut animated lessons off half-way), with
+    less hidden "thinking" on gpt-oss models so the whole call stays well inside the free per-minute limit."""
     import time
     openrouter_key, groq_key = get_ai_client()
     model = model or model_setting("SYLLABUS_MODEL")
@@ -147,6 +149,10 @@ def call_llm(system_prompt, user_prompt, model=None, retries=5):
                                                {"role": "user", "content": user_prompt}]}
     if "json" in system_prompt.lower() or "json" in user_prompt.lower():
         payload["response_format"] = {"type": "json_object"}
+    if long_reply:
+        payload["max_completion_tokens"] = 6000
+        if model_id.startswith("openai/gpt-oss"):
+            payload["reasoning_effort"] = "low"
 
     last_error = None
     for attempt in range(retries):
@@ -171,7 +177,7 @@ def call_llm(system_prompt, user_prompt, model=None, retries=5):
     logger.warning("AI call failed after retries: %s %s (%s)", service, model_id, type(last_error).__name__)
     fallback = model_setting("FALLBACK_MODEL", LIGHT_MODEL)
     if model != fallback:
-        return call_llm(system_prompt, user_prompt, model=fallback, retries=2)
+        return call_llm(system_prompt, user_prompt, model=fallback, retries=2, long_reply=long_reply)
     raise last_error
 
 def extract_text_from_pdf(pdf_file):
@@ -230,11 +236,11 @@ def generate_syllabus(raw_text, preferred_language="en"):
     return _generate_checked(system_prompt, user_prompt, model, clean_syllabus, "syllabus")
 
 
-def _generate_checked(system_prompt, user_prompt, model, check, label, attempts=2):
+def _generate_checked(system_prompt, user_prompt, model, check, label, attempts=2, long_reply=False):
     """Ask the AI, check the answer, and ask again if it is unusable. Raises LessonInvalid."""
     problem = None
     for attempt in range(attempts):
-        raw = call_llm(system_prompt, user_prompt, model=model)
+        raw = call_llm(system_prompt, user_prompt, model=model, long_reply=long_reply)
         try:
             return check(json.loads(clean_ai_json(raw), strict=False))
         except (json.JSONDecodeError, LessonInvalid) as error:

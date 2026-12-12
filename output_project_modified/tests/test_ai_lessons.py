@@ -24,7 +24,7 @@ def scripted_ai(monkeypatch):
     """call_llm returns the queued replies in order (an exception in the queue is raised)."""
     replies, prompts = [], []
 
-    def fake(system_prompt, user_prompt, model=None):
+    def fake(system_prompt, user_prompt, model=None, long_reply=False):
         prompts.append((system_prompt, user_prompt))
         reply = replies.pop(0)
         if isinstance(reply, Exception):

@@ -12,13 +12,20 @@ from utils.lesson_checks import LessonInvalid
 SAY = "Plants make their own food using sunlight, water and air. This is called photosynthesis and it happens in leaves."
 
 
+def check(i):
+    return {"question": f"Question {i}?", "options": ["Leaves", "Roots", "Rocks"], "answer": 0,
+            "why": "Leaves catch the sunlight."}
+
+
 def raw_scenes(count=6, checks=3):
-    return {
-        "scenes": [{"heading": f"Idea {i}", "say": SAY, "pictures": ["seedling", "sun", "not_a_picture"]}
-                   for i in range(count)],
-        "checks": [{"question": f"Question {i}?", "options": ["Leaves", "Roots", "Rocks"], "answer": 0,
-                    "why": "Leaves catch the sunlight."} for i in range(checks)],
-    }
+    """Test lesson: questions on scenes 2, 4 and 6 (index 1, 3, 5), so browser tests see scenes with and without one."""
+    with_check = (1, 3, 5)[:checks]
+    return {"scenes": [{"heading": f"Idea {i}", "say": SAY, "pictures": ["seedling", "sun", "not_a_picture"],
+                        "background": "meadow",
+                        **({"moves": [{"sentence": 0, "focus": "seedling", "label": "Plants", "arrow_to": "sun",
+                                       "action": "grow"}]} if i == 0 else {}),
+                        **({"check": check(with_check.index(i))} if i in with_check else {})}
+                       for i in range(count)]}
 
 
 # ---- clean_scenes ----
@@ -28,6 +35,77 @@ def test_clean_scenes_keeps_known_pictures_and_puts_a_question_after_every_secon
     scenes = result["scenes"]
     assert len(scenes) == 6 and scenes[0]["pictures"] == ["seedling", "sun"]
     assert [i for i, s in enumerate(scenes) if "check" in s] == [1, 3, 5]
+
+
+def test_each_scene_keeps_its_own_question_background_and_moves():
+    data = raw_scenes(checks=0)
+    for i, scene in enumerate(data["scenes"]):
+        scene["check"] = check(i)
+    data["scenes"][0].update(background="volcano-lair", moves=[
+        {"sentence": 0, "focus": "seedling", "label": "Plants make food today", "arrow_to": "sun", "action": "grow"},
+        {"sentence": 0, "focus": "sun"},                             # second move for the same sentence
+        {"sentence": 1, "focus": "sun", "arrow_to": "sun", "action": "explode"},
+        {"sentence": 9, "focus": "sun"},                             # no such sentence
+        {"sentence": True, "focus": "sun"}, {"sentence": 1, "focus": "not_a_picture"}, "nonsense"])
+    scenes = scenes_module.clean_scenes(data, allowed=["seedling", "sun"])["scenes"]
+    assert all(s["check"]["question"] == f"Question {i}?" for i, s in enumerate(scenes))      # one per scene
+    assert scenes[0]["background"] == "plain" and scenes[1]["background"] == "meadow"
+    assert scenes[0]["moves"] == [{"sentence": 0, "focus": "seedling", "label": "Plants make food", "arrow_to": "sun",
+                                   "action": "grow"}, {"sentence": 1, "focus": "sun"}]
+
+
+def test_older_replies_with_a_separate_question_list_still_work():
+    data = raw_scenes(checks=0)
+    data["checks"] = [check(i) for i in range(8)] + [{"question": "Bad", "options": ["a", "a", "b"], "answer": 0}]
+    scenes = scenes_module.clean_scenes(data, allowed=["sun"])["scenes"]
+    assert [s["check"]["question"] for s in scenes] == [f"Question {i}?" for i in range(6)]
+    assert scenes_module.clean_scenes(data, allowed=["sun"])["version"] == scenes_module.SCENES_VERSION
+
+
+def test_lessons_saved_in_the_old_form_are_made_again_once(lesson):
+    client, made, _ = lesson
+    import json as _json
+    from db import get_db
+    db = get_db()
+    row = db.execute("SELECT data_json FROM chapters WHERE chapter_id = 1").fetchone()
+    chapter = _json.loads(row[0])
+    chapter["scenes_data"] = {"lively": {"scenes": [], "version": 1}}
+    db.execute("UPDATE chapters SET data_json = ? WHERE chapter_id = 1", (_json.dumps(chapter),))
+    db.commit()
+    client.post("/api/scenes/1")
+    client.post("/api/scenes/1")
+    assert made == ["lively"]
+
+
+def test_scenes_ask_for_a_long_reply_and_never_offer_neo_as_a_picture(monkeypatch):
+    # Regression: the AI's default length cut the animated lesson off half-way, so every lesson failed.
+    from utils import ai_processor
+    asked = {}
+
+    def fake(system_prompt, user_prompt, model=None, long_reply=False):
+        asked.update(long_reply=long_reply, prompt=user_prompt)
+        return json.dumps(raw_scenes())
+    monkeypatch.setattr(ai_processor, "call_llm", fake)
+    monkeypatch.setattr(scenes_module, "picture_names", lambda: ["owl", "seedling", "sun"])
+    result = scenes_module.generate_scenes({"title": "Plants", "narration_script": "x"})
+    pictures_offered = asked["prompt"].split("ONLY from this list: ")[1].split("\n")[0]
+    assert asked["long_reply"] and "owl" not in pictures_offered and len(result["scenes"]) == 6
+
+
+def test_a_long_reply_has_room_and_less_hidden_thinking(monkeypatch):
+    from utils import ai_processor
+    sent = []
+
+    class Reply:
+        status_code = 200
+        def raise_for_status(self): pass
+        def json(self): return {"choices": [{"message": {"content": "{}"}}]}
+    monkeypatch.setattr(ai_processor, "get_ai_client", lambda: ("", "key"))
+    monkeypatch.setattr(ai_processor.requests, "post", lambda url, headers, json, timeout: sent.append(json) or Reply())
+    ai_processor.call_llm("Reply with JSON only.", "x", model="openai/gpt-oss-120b", long_reply=True)
+    ai_processor.call_llm("Reply with JSON only.", "x", model="openai/gpt-oss-120b")
+    assert sent[0]["max_completion_tokens"] == 6000 and sent[0]["reasoning_effort"] == "low"
+    assert "max_completion_tokens" not in sent[1] and "reasoning_effort" not in sent[1]
 
 
 def test_clean_scenes_uses_a_default_picture_when_none_are_known():
@@ -44,14 +122,17 @@ def test_clean_scenes_refuses_lessons_that_teach_too_little(bad):
 
 
 def test_clean_scenes_caps_length_and_drops_broken_questions():
-    data = raw_scenes(count=12)
+    data = raw_scenes(count=12, checks=0)
     data["scenes"][0]["say"] = "word " * 400
-    data["checks"] = [{"question": "Two options?", "options": ["a", "b"], "answer": 0},
-                      {"question": "Answer out of range?", "options": ["a", "b", "c"], "answer": 5},
-                      {"question": "Same options?", "options": ["a", "a", "b"], "answer": 0},
-                      {"question": "Answer not a number?", "options": ["a", "b", "c"], "answer": "0"},
-                      "not a dict",
-                      {"question": "Good?", "options": ["a", "b", "c"], "answer": 2}]
+    broken = [{"question": "Two options?", "options": ["a", "b"], "answer": 0},
+              {"question": "Answer out of range?", "options": ["a", "b", "c"], "answer": 5},
+              {"question": "Same options?", "options": ["a", "a", "b"], "answer": 0},
+              {"question": "Answer not a number?", "options": ["a", "b", "c"], "answer": "0"},
+              {"question": "Answer is True?", "options": ["a", "b", "c"], "answer": True},
+              "not a dict",
+              {"question": "Good?", "options": ["a", "b", "c"], "answer": 2}]
+    for scene, item in zip(data["scenes"], broken):
+        scene["check"] = item
     scenes = scenes_module.clean_scenes(data, allowed=["sun"])["scenes"]
     assert len(scenes) == scenes_module.MAX_SCENES
     assert len(scenes[0]["say"].split()) == scenes_module.MAX_WORDS
@@ -72,7 +153,7 @@ def test_experience_follows_the_adults_choice_then_the_needs(profile, expected):
 def test_generate_scenes_asks_the_ai_with_the_picture_list(monkeypatch):
     seen = {}
 
-    def fake_checked(system, prompt, model, check, label):
+    def fake_checked(system, prompt, model, check, label, long_reply=False):
         seen["prompt"] = prompt
         return check(raw_scenes())
     monkeypatch.setattr(scenes_module, "_generate_checked", fake_checked)
@@ -400,17 +481,30 @@ def test_words_show_anyway_when_the_voice_is_slow(scene_browser, monkeypatch):
     assert "Start reading" in page.inner_text("#scene-voice-note") and not errors
 
 
-def test_owl_walks_on_talks_and_pictures_pop_in_with_the_voice(scene_browser, monkeypatch):
+def test_neo_walks_to_each_picture_and_the_stage_plays_the_script(scene_browser, monkeypatch):
     page, url, errors = scene_browser
-    monkeypatch.setattr(app_module, "speak", lambda text, speed: silent_wav(1.2))
+    monkeypatch.setattr(app_module, "speak", lambda text, speed: silent_wav(1.5))
     page.goto(url)
     assert page.get_attribute("#start-owl", "aria-hidden") == "true"                # decoration only
     page.get_by_role("button", name="Start the lesson").click()
-    assert "is-walking" in page.get_attribute("#stage-owl", "class")
-    later = "document.querySelectorAll('#scene-pictures img')[1].classList.contains('is-later')"
-    assert page.evaluate(later)                                                       # second picture waits
+    assert page.get_attribute("#scene-set", "data-bg") == "meadow"
+    assert "is-walking" in page.get_attribute("#stage-owl", "class")                  # walks on to the first picture
+    later = "document.querySelectorAll('#scene-pictures .set-item')[1].classList.contains('is-later')"
+    # Sentence 1's move from the script: the seedling glows and grows, gets a label, and an arrow points to the sun
+    # (which appears with it).
+    assert page.locator(".set-item.is-focus.do-grow .set-label").inner_text() == "Plants"
+    assert page.locator("#set-arrows .set-arrow").count() == 1 and not page.evaluate(later)
+    page.wait_for_function("document.querySelector('#stage-owl').classList.contains('is-pointing')")
+    spot = """() => { const n = document.getElementById('stage-owl').getBoundingClientRect();
+        const p = document.querySelector('.set-item.is-focus img').getBoundingClientRect();
+        return [n.right <= p.left + 20 || n.left >= p.right - 20, Math.abs(n.bottom - p.bottom) < 400,
+                document.getElementById('stage-owl').dataset.facing]; }"""
+    beside, _, facing = page.evaluate(spot)
+    assert beside and facing == "right"                                               # stands beside it, facing it
     page.wait_for_function("document.querySelector('#stage-owl').classList.contains('is-talking')")
-    page.wait_for_function(f"!({later})", timeout=5000)                               # shown with sentence 2
+    # Sentence 2 has no move in the script: the next picture gets the focus and Neo walks over.
+    page.wait_for_function("document.querySelectorAll('.set-item')[1].classList.contains('is-focus')", timeout=6000)
+    assert page.evaluate("getComputedStyle(document.getElementById('set-world')).transform") != "none"   # camera
     page.get_by_role("button", name="Pause").click()
     assert "is-paused" in page.get_attribute(".scenes-page", "class")
     assert "is-talking" not in page.get_attribute("#stage-owl", "class") and not errors
@@ -460,7 +554,8 @@ def test_calm_owl_does_not_walk(scene_browser, lesson):
     page.goto(url)
     page.get_by_role("button", name="Start the lesson").click()
     assert "is-walking" not in page.get_attribute("#stage-owl", "class")
-    assert "is-off" not in page.get_attribute("#stage-owl", "class") and not errors
+    assert "is-pointing" in page.get_attribute("#stage-owl", "class")                 # already beside the picture
+    assert page.evaluate("getComputedStyle(document.getElementById('set-world')).transform") == "none" and not errors
 
 
 def test_picture_lesson_in_a_real_browser(scene_browser):
@@ -472,7 +567,7 @@ def test_picture_lesson_in_a_real_browser(scene_browser):
     visible = page.evaluate("""['scene-loading','scene-error','scene-start','scene-view','scene-check','scene-done']
         .filter(id => getComputedStyle(document.getElementById(id)).display !== 'none')""")
     assert visible == ["scene-view"] and page.is_visible("#scene-controls")
-    assert page.inner_text("#scene-heading") == "Idea 0" and page.locator("#scene-pictures img").count() == 2
+    assert page.inner_text("#scene-heading") == "Idea 0" and page.locator("#scene-pictures .set-item img").count() == 2
     assert page.locator("#scene-caption .w").count() == len(SAY.split())
     page.wait_for_function("document.querySelector('#scene-voice-note').textContent.includes(\"isn't working\")")
     page.get_by_role("button", name="Next").click()           # scene 2

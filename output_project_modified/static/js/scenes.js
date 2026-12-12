@@ -1,6 +1,6 @@
-// Picture lesson: short narrated scenes played like a cartoon. The owl walks on and talks with the voice,
-// pictures pop in as the voice reaches them, words light up as they are spoken, and the owl pauses the lesson
-// for a tap question after every two scenes (or earlier, if the webcam sees the student drifting off).
+// Picture lesson: short narrated scenes played like an animated explainer (the stage is scene_stage.js).
+// On every sentence Neo walks to what is being talked about, words light up as they are spoken, and after
+// each scene Neo pauses the lesson for a tap question about it (or earlier, if the webcam sees the student drifting off).
 // Lively and balanced move on by themselves when a scene ends; calm always waits for "Next".
 (function () {
     const page = document.querySelector('.scenes-page');
@@ -74,22 +74,8 @@
         afterAudio = null;
         const scene = scenes[i];
         drawProgress();
-        $('scene-stage').dataset.tint = String(i % 4);
-        $('scene-pictures').innerHTML = '';
-        // The first picture is there from the start; the others pop in as the voice reaches them (revealPictures).
-        scene.pictures.forEach((name, n) => {
-            const img = document.createElement('img');
-            img.src = `${pictureBase}${encodeURIComponent(name)}.svg`;
-            img.alt = '';
-            img.className = n === 0 ? 'enter' : 'is-later';
-            $('scene-pictures').appendChild(img);
-        });
+        window.SceneStage.setup(scene, pictureBase);
         sayOnStage('');
-        owlWalksOn();
-        const set = $('scene-set');
-        set.classList.remove('is-rolling');
-        void set.offsetWidth;
-        set.classList.add('is-rolling');
         $('scene-heading').textContent = scene.heading;
         $('scene-heading').classList.remove('enter');
         void $('scene-heading').offsetWidth;
@@ -130,7 +116,7 @@
     function playPart(k) {
         part = k;
         const sceneIndex = index;
-        revealPictures(k);
+        window.SceneStage.beat(k, parts.length);
         speak(partUrl(sceneIndex, k), () => (k + 1 < parts.length ? playPart(k + 1) : sceneEnded()));
         // Ask for the next sentence now, so it is ready when this one ends.
         if (k + 1 < parts.length) prefetch(partUrl(sceneIndex, k + 1));
@@ -145,27 +131,11 @@
         if (mood) element.classList.add(`is-${mood}`);
     }
 
-    // The owl walks on from the left at the start of each scene (lively and balanced); calm: it is just there.
-    function owlWalksOn() {
-        owl(stageOwl, '');
-        if (experience === 'calm') { stageOwl.classList.remove('is-off'); return; }
-        stageOwl.classList.add('is-off');
-        void stageOwl.offsetWidth;
-        stageOwl.classList.remove('is-off');
-        owl(stageOwl, 'walking');
-        setTimeout(() => { if (stageOwl.classList.contains('is-walking')) owl(stageOwl, audio.paused || paused ? '' : 'talking'); }, 700);
-    }
-
-    // Sentence k shows picture k (the first is already there). Pictures left over all show by the last sentence.
-    function revealPictures(k) {
-        const pictures = [...$('scene-pictures').querySelectorAll('img')];
-        pictures.forEach((img, n) => {
-            if ((n <= k || k === parts.length - 1) && img.classList.contains('is-later')) {
-                img.classList.remove('is-later');
-                img.classList.add('enter');
-            }
-        });
-    }
+    // Neo talks only once he has walked over to the picture, and only while the voice is playing.
+    window.SceneStage.init({
+        experience,
+        onArrive: () => { if (!audio.paused && !paused && !$('scene-view').hidden) owl(stageOwl, 'talking'); },
+    });
 
     function sayOnStage(text) {
         $('stage-say').textContent = text;
@@ -223,7 +193,7 @@
     audio.addEventListener('playing', () => {
         showWords();
         voiceNote('');
-        if (!$('scene-view').hidden && !stageOwl.classList.contains('is-walking')) owl(stageOwl, 'talking');
+        if (!$('scene-view').hidden && !window.SceneStage.walking()) owl(stageOwl, 'talking');
     });
     // The owl's beak only moves while the voice is actually speaking.
     ['pause', 'ended', 'waiting'].forEach((name) => audio.addEventListener(name, () => {
@@ -350,7 +320,7 @@
     function setPlayLabel() {
         $('scene-play').textContent = paused ? 'Play' : 'Pause';
         $('scene-play').setAttribute('aria-pressed', String(paused));
-        page.classList.toggle('is-paused', paused);   // stops the bobbing pictures and the slow zoom too
+        page.classList.toggle('is-paused', paused);   // stops the stage animations too
     }
     $('scene-play').addEventListener('click', () => {
         if (paused) {
