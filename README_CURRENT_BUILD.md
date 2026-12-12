@@ -214,6 +214,23 @@ Phase 7, stage 3 (owner feedback after trying the prototype):
 - **Phone top bar** now scrolls away on every page (it used to cover questions).
 - On phones the top bar scrolls away on the game page, so it never covers a question.
 
+Phase 7, stage 4 (owner asked for a real animated video feel and a Neo who looks alive):
+- **Animated stage** (`static/js/scene_stage.js`, `static/css/scene_stage.css`). The AI now writes a short script for
+  each scene: a background (meadow, sky, space, ocean, lab, classroom, city, body, earth or plain, all painted in CSS)
+  and, for each sentence, which picture is in focus, an optional 1 to 3 word label, an arrow to another picture and an
+  action (grow, shake, spin, bounce). Neo walks to the picture being talked about and points at it, and the camera
+  glides towards it. Sentences without a move get one automatically. Calm: Neo stands beside the picture and the
+  camera stays still. Pause and "Less movement" stop all of it.
+- **A question after every scene**, about that scene only (`utils/scenes.py`, `SCENES_VERSION = 2`). Lessons saved in
+  the old form are made again the first time they are opened.
+- **3D Neo** (`static/js/neo3d.js`, three.js 0.170 in `static/vendor/three`, MIT licence, about 171 KB gzipped, loaded
+  only on the picture lesson). He waddles on his feet, turns the way he is walking, breathes, blinks, glances around,
+  talks with his beak, waves, cheers, tilts his head to think and points with a wing. Devices without WebGL and
+  "Less movement" keep the flat drawing.
+- **Longer AI replies** (`call_llm(..., long_reply=True)`: 6000 tokens, less hidden thinking) so the scene script is
+  never cut off. A lesson costs about 2,400 tokens; Groq's free tier allows 8,000 tokens a minute, so about 3 new
+  lessons a minute. Lessons already made are served from the database and cost nothing.
+
 ## 7. Known gaps (not yet built)
 
 - A lawyer's review of the privacy notice, [docs/PRIVACY_NOTES_FOR_LAWYER.md](docs/PRIVACY_NOTES_FOR_LAWYER.md) and the breach plan.

@@ -23,7 +23,7 @@ NeuroLearn turns a chapter into short, calm lessons with a game and a quiz. It a
    - a clear photo of a textbook page;
    - a scanned PDF of up to 10 pages.
 3. When a photo or scan is uploaded, NeuroLearn shows the text it read. **Check it with the student and fix any wrong words before pressing "Make my lessons".** Picture reading is good but never perfect, especially with blurry photos, handwriting or Hindi text.
-4. The student works through: picture lesson (short scenes with pictures, a narrator and quick questions; "Full lesson text" shows the whole lesson), game (or "Skip to the quiz"), quiz, results.
+4. The student works through: picture lesson (short animated scenes where Neo the owl walks to each picture as the narrator explains it, with a quick question after every scene; "Full lesson text" shows the whole lesson), game (or "Skip to the quiz"), quiz, results.
 
 **Option B: One classroom screen for the whole class**
 

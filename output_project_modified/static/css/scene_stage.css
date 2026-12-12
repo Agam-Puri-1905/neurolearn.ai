@@ -89,11 +89,15 @@ html[data-experience="calm"] .set-world { transform: none; }
 .set-arrow.is-drawn { transform: rotate(var(--a)) scaleX(1); }
 
 /* Neo walks along the ground. Facing left mirrors the flat drawing (the 3D Neo turns instead). */
-.set-world .stage-owl { position: absolute; left: 0; bottom: 4%; width: clamp(68px, 17vw, 112px); z-index: 3;
+.set-world .stage-owl { position: absolute; left: 0; bottom: 3%; width: clamp(84px, 24vw, 150px); z-index: 3;
     transform: translateX(var(--neo-x, -140px)); transition: transform var(--walk-ms, 900ms) ease-in-out; }
 .stage-owl[data-facing="left"] svg { transform: scaleX(-1); }
 .owl.is-pointing .owl-wing-r { transform: rotate(-70deg); }
 .stage-say { position: absolute; left: 4%; top: 4%; max-width: 80%; z-index: 4; }
+
+/* 3D Neo (neo3d.js) draws into a canvas in the same box; the flat drawing is the fallback. */
+.owl.is-3d svg { display: none; }
+.owl.is-3d canvas { display: block; width: 100%; height: auto; aspect-ratio: 120 / 140; }
 
 /* Pause, less movement: everything holds still */
 .scenes-page.is-paused .scene-set *, .scenes-page.is-paused .set-world { animation-play-state: paused !important; }

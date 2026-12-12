@@ -510,6 +510,38 @@ def test_neo_walks_to_each_picture_and_the_stage_plays_the_script(scene_browser,
     assert "is-talking" not in page.get_attribute("#stage-owl", "class") and not errors
 
 
+def test_neo_is_3d_and_acts_out_the_moods(scene_browser, monkeypatch):
+    page, url, errors = scene_browser
+    monkeypatch.setattr(app_module, "speak", lambda text, speed: silent_wav(1.5))
+    page.goto(url)
+    if not page.evaluate("!!document.createElement('canvas').getContext('webgl')"):
+        pytest.skip("This browser has no WebGL; the flat Neo is shown instead")
+    page.wait_for_function("document.documentElement.classList.contains('has-neo-3d')")
+    assert page.is_visible("#start-owl canvas") and page.is_hidden("#start-owl svg")
+    assert page.get_attribute("#start-owl canvas", "aria-hidden") == "true"
+    page.get_by_role("button", name="Start the lesson").click()
+    assert page.is_visible("#stage-owl canvas") and "is-walking" in page.get_attribute("#stage-owl", "class")
+    # The canvas is really drawn: some pixels are not transparent (read in the same frame it was drawn).
+    page.wait_for_timeout(300)
+    drawn = page.evaluate("""() => new Promise((done) => requestAnimationFrame(() => {
+        const c = document.querySelector('#stage-owl canvas');
+        const copy = document.createElement('canvas'); copy.width = c.width; copy.height = c.height;
+        const g = copy.getContext('2d'); g.drawImage(c, 0, 0);
+        const d = g.getImageData(0, 0, c.width, c.height).data; let n = 0;
+        for (let i = 3; i < d.length; i += 4) if (d[i] > 0) n++; done(n); }))""")
+    assert drawn > 500 and not errors
+
+
+def test_less_movement_keeps_the_flat_neo(scene_browser):
+    page, url, errors = scene_browser
+    page.emulate_media(reduced_motion="reduce")
+    page.goto(url)
+    page.wait_for_selector("#scene-begin:visible")
+    page.wait_for_timeout(300)
+    assert not page.evaluate("document.documentElement.classList.contains('has-neo-3d')")
+    assert page.locator(".owl canvas").count() == 0 and page.is_visible("#start-owl svg") and not errors
+
+
 def test_owl_steps_in_when_the_student_drifts_off(scene_browser, monkeypatch):
     page, url, errors = scene_browser
     monkeypatch.setattr(app_module, "speak", lambda text, speed: silent_wav(3))
